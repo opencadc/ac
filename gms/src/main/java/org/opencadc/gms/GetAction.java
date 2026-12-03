@@ -84,7 +84,8 @@ import org.opencadc.auth.PosixGroup;
 public class GetAction extends AbstractAction {
     private static final Logger log = Logger.getLogger(GetAction.class);
 
-    public void doAction() throws GroupNotFoundException, IOException, WriterException {
+    @Override
+    protected void doGroupAction() throws GroupNotFoundException, IOException, WriterException {
         if (requestInput.groupName != null) {
             log.debug("Get group: " + requestInput.groupName);
             if (readSubject != null) {

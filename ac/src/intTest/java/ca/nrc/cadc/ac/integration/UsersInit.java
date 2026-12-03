@@ -68,11 +68,14 @@
 package ca.nrc.cadc.ac.integration;
 
 import com.unboundid.ldap.sdk.Entry;
+import com.unboundid.ldap.sdk.Filter;
 import com.unboundid.ldap.sdk.LDAPConnection;
 import com.unboundid.ldap.sdk.LDAPException;
 import com.unboundid.ldap.sdk.LDAPURL;
 import com.unboundid.ldap.sdk.Modification;
 import com.unboundid.ldap.sdk.ModificationType;
+import com.unboundid.ldap.sdk.SearchResultEntry;
+import com.unboundid.ldap.sdk.SearchScope;
 import com.unboundid.ldif.LDIFException;
 import com.unboundid.ldif.LDIFReader;
 import com.unboundid.util.ssl.SSLUtil;
@@ -112,6 +115,14 @@ public final class UsersInit {
 
     private static final String LDAP_USERNAME_ATTR = "cn";
     private static final String LDAP_PASSWORD_ATTR = "userPassword";
+    private static final String LDAP_NSACCOUNTLOCK_ATTR = "nsaccountlock";
+    private static final String LDAP_X500_ATTR = "distinguishedName";
+
+    // ac tree in cadc-ldap-dev (ac-ldap-config.properties)
+    public static final String BASE_DN = "ou=ds,dc=canfar,dc=net";
+    public static final String USERS_DN = "ou=Users," + BASE_DN;
+    public static final String USER_REQUESTS_DN = "ou=UserRequests," + BASE_DN;
+    public static final String GROUPS_DN = "ou=Groups," + BASE_DN;
 
     private static final String DEFAULT_BIND_DN = "cn=Directory Manager";
     private static final String DEFAULT_BIND_PASSWORD = "pw-dm";
@@ -187,6 +198,70 @@ public final class UsersInit {
             throw new IllegalStateException("failed to read " + LDIF_FILE, ex);
         }
         return null;
+    }
+
+    /**
+     * Find the entries named name (cn) in the ac tree: users, user requests and groups.
+     *
+     * @param name username or group name
+     * @param attributes attributes to return
+     * @return matching entries
+     */
+    public static List<SearchResultEntry> findByName(String name, String... attributes) {
+        try (LDAPConnection conn = connect()) {
+            return conn.search(BASE_DN, SearchScope.SUB, Filter.createEqualityFilter(LDAP_USERNAME_ATTR, name),
+                attributes).getSearchEntries();
+        } catch (LDAPException | GeneralSecurityException ex) {
+            throw new IllegalStateException("failed to search for " + name, ex);
+        }
+    }
+
+    /**
+     * Delete the pending user request for username and its (locked) personal group. Active users
+     * and groups with the same name are left untouched. The ac API cannot delete user requests.
+     *
+     * @param username username in the user request
+     * @return DNs of the deleted entries
+     */
+    public static List<String> deleteUserRequest(String username) {
+        List<String> ret = new ArrayList<>();
+        try (LDAPConnection conn = connect()) {
+            Filter byName = Filter.createEqualityFilter(LDAP_USERNAME_ATTR, username);
+            Filter lockedGroup = Filter.createANDFilter(byName,
+                Filter.createEqualityFilter(LDAP_NSACCOUNTLOCK_ATTR, "true"));
+            List<SearchResultEntry> entries = new ArrayList<>();
+            entries.addAll(conn.search(USER_REQUESTS_DN, SearchScope.ONE, byName, "1.1").getSearchEntries());
+            entries.addAll(conn.search(GROUPS_DN, SearchScope.ONE, lockedGroup, "1.1").getSearchEntries());
+            for (SearchResultEntry e : entries) {
+                conn.delete(e.getDN());
+                ret.add(e.getDN());
+                log.info("deleted: " + e.getDN());
+            }
+        } catch (LDAPException | GeneralSecurityException ex) {
+            throw new IllegalStateException("failed to delete user request " + username, ex);
+        }
+        return ret;
+    }
+
+    /**
+     * Delete the active user with the X509 distinguished name dn, if any.
+     *
+     * @param dn X509 distinguished name of the user
+     * @return DNs of the deleted entries
+     */
+    public static List<String> deleteUserByX500(String dn) {
+        List<String> ret = new ArrayList<>();
+        try (LDAPConnection conn = connect()) {
+            for (SearchResultEntry e : conn.search(USERS_DN, SearchScope.ONE,
+                Filter.createEqualityFilter(LDAP_X500_ATTR, dn), "1.1").getSearchEntries()) {
+                conn.delete(e.getDN());
+                ret.add(e.getDN());
+                log.info("deleted: " + e.getDN());
+            }
+        } catch (LDAPException | GeneralSecurityException ex) {
+            throw new IllegalStateException("failed to delete user " + dn, ex);
+        }
+        return ret;
     }
 
     public static List<Entry> readEntries() throws IOException, LDIFException {

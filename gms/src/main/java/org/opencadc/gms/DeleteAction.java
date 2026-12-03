@@ -84,7 +84,8 @@ import org.apache.log4j.Logger;
 public class DeleteAction extends AbstractAction {
     private static final Logger log = Logger.getLogger(DeleteAction.class);
 
-    public void doAction() throws GroupNotFoundException, UserNotFoundException {
+    @Override
+    protected void doGroupAction() throws GroupNotFoundException, UserNotFoundException {
         if (requestInput.groupName == null || requestInput.groupName.trim().isEmpty()) {
             throw new IllegalArgumentException("Group name is required");
         }

@@ -94,9 +94,15 @@ public class ModifyAction extends AbstractAction {
         return new GroupContentHandler();
     }
 
-    public void doAction() throws IOException, GroupNotFoundException, UserNotFoundException, WriterException {
+    @Override
+    protected void doGroupAction() throws IOException, GroupNotFoundException, UserNotFoundException, WriterException {
         Profiler profiler = new Profiler(ModifyAction.class);
         Group inputGroup = (Group) syncInput.getContent(GroupContentHandler.INLINE_CONTENT_TAG);
+        for (Group gr : inputGroup.getGroupMembers()) {
+            if (gr.getID().getName().equals(inputGroup.getID().getName())) {
+                throw new IllegalArgumentException("group cannot be a member of itself: " + gr.getID().getName());
+            }
+        }
 
         Group oldGroup = groupPersistence.getGroup(requestInput.groupName);
         profiler.checkpoint("get Group");

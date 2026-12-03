@@ -116,7 +116,7 @@ public class AbstractActionTest {
 
         abstractAction = new AbstractAction() {
             @Override
-            public void doAction() {
+            protected void doGroupAction() {
 
             }
         };

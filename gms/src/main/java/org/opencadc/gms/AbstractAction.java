@@ -69,11 +69,13 @@
 
 package org.opencadc.gms;
 
+import ca.nrc.cadc.ac.UserNotFoundException;
 import ca.nrc.cadc.ac.server.GroupPersistence;
 import ca.nrc.cadc.ac.server.PluginFactory;
 import ca.nrc.cadc.ac.server.web.WebUtil;
 import ca.nrc.cadc.auth.AuthenticationUtil;
 import ca.nrc.cadc.auth.IdentityType;
+import ca.nrc.cadc.net.ResourceNotFoundException;
 import ca.nrc.cadc.rest.InlineContentHandler;
 import ca.nrc.cadc.rest.RestAction;
 import java.net.URI;
@@ -106,6 +108,18 @@ public abstract class AbstractAction extends RestAction {
         PluginFactory pluginFactory = new PluginFactory();
         groupPersistence = pluginFactory.createGroupPersistence();
     }
+
+    @Override
+    public void doAction() throws Exception {
+        try {
+            doGroupAction();
+        } catch (UserNotFoundException ex) {
+            // RestAction only maps ResourceNotFoundException to 404
+            throw new ResourceNotFoundException(ex.getMessage(), ex);
+        }
+    }
+
+    protected abstract void doGroupAction() throws Exception;
 
     @Override
     protected InlineContentHandler getInlineContentHandler() {

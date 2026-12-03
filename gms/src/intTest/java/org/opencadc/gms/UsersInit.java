@@ -67,10 +67,12 @@
 
 package org.opencadc.gms;
 
+import com.unboundid.ldap.sdk.DN;
 import com.unboundid.ldap.sdk.Entry;
 import com.unboundid.ldap.sdk.LDAPConnection;
 import com.unboundid.ldap.sdk.LDAPException;
 import com.unboundid.ldap.sdk.LDAPURL;
+import com.unboundid.ldap.sdk.RDN;
 import com.unboundid.ldif.LDIFException;
 import com.unboundid.ldif.LDIFReader;
 import com.unboundid.util.ssl.SSLUtil;
@@ -104,6 +106,11 @@ public final class UsersInit {
     public static final String LDAP_URL_PROP = PROP_PREFIX + ".ldapURL";
     public static final String LDAP_BIND_DN_PROP = PROP_PREFIX + ".ldapBindDN";
     public static final String LDAP_BIND_PASSWORD_PROP = PROP_PREFIX + ".ldapBindPassword";
+
+    // ac tree in cadc-ldap-dev (ac-ldap-config.properties)
+    public static final String BASE_DN = "ou=ds,dc=canfar,dc=net";
+    public static final String GROUPS_DN = "ou=Groups," + BASE_DN;
+    public static final String ADMIN_GROUPS_DN = "ou=AdminGroups," + BASE_DN;
 
     private static final String DEFAULT_BIND_DN = "cn=Directory Manager";
     private static final String DEFAULT_BIND_PASSWORD = "pw-dm";
@@ -149,6 +156,32 @@ public final class UsersInit {
         }
         added = Collections.unmodifiableList(ret);
         return added;
+    }
+
+    /**
+     * Remove a group from LDAP (gms only marks deleted groups as locked). No-op when not enabled.
+     *
+     * @param name group name
+     * @return DNs of the deleted entries
+     */
+    public static List<String> purgeGroup(String name) {
+        if (!isEnabled()) {
+            return Collections.emptyList();
+        }
+        List<String> ret = new ArrayList<>();
+        try (LDAPConnection conn = connect()) {
+            for (String parent : new String[] {GROUPS_DN, ADMIN_GROUPS_DN}) {
+                String dn = new DN(new RDN("cn", name), new DN(parent)).toString();
+                if (conn.getEntry(dn, "1.1") != null) {
+                    conn.delete(dn);
+                    ret.add(dn);
+                    log.debug("purged: " + dn);
+                }
+            }
+        } catch (LDAPException | GeneralSecurityException ex) {
+            throw new IllegalStateException("failed to purge group " + name, ex);
+        }
+        return ret;
     }
 
     static List<Entry> readEntries() throws IOException, LDIFException {

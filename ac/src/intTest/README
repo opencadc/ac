@@ -13,6 +13,8 @@ Optional: -Dca.nrc.cadc.ac.integration.ldapBindDN (default: cn=Directory Manager
 -Dca.nrc.cadc.ac.integration.ldapBindPassword (default: cadc-ldap-dev Directory Manager password).
 In that case the login tests use the user in the ldif file that has a userPassword; otherwise they use
 the ~/.netrc entry for the ac host (below) and are skipped when there is none.
+putUserRequest, putUserRequestAlreadyExists and putUser (User*IntTest) only run in that case so that they
+can clean up what they create in LDAP (the ac API cannot delete user requests and their personal groups).
 ResetPasswordIntTest is skipped in that case: password reset requires TLS between ac and LDAP and an LDAP
 password policy, which the local dev LDAP does not provide.
 

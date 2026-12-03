@@ -95,7 +95,8 @@ import org.opencadc.gms.GroupURI;
 public class CreateAction extends AbstractAction {
     private static final Logger log = Logger.getLogger(CreateAction.class);
 
-    public void doAction() throws Exception {
+    @Override
+    protected void doGroupAction() throws Exception {
         if (requestInput.groupName == null) {
             createGroup();
         } else {
@@ -170,6 +171,9 @@ public class CreateAction extends AbstractAction {
     private void addGroupMember(Group group, String groupMemberName) throws
             GroupNotFoundException, UserNotFoundException, GroupAlreadyExistsException {
         GroupURI toAddID = new GroupURI(resourceID, groupMemberName);
+        if (groupMemberName.equals(group.getID().getName())) {
+            throw new IllegalArgumentException("group cannot be a member of itself: " + groupMemberName);
+        }
         Group toAdd = new Group(toAddID);
 
         if (!group.getGroupMembers().add(toAdd)) {
