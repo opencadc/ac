@@ -68,6 +68,7 @@
 package org.opencadc.gms;
 
 import ca.nrc.cadc.ac.Group;
+import ca.nrc.cadc.ac.GroupAlreadyExistsException;
 import ca.nrc.cadc.ac.GroupNotFoundException;
 import ca.nrc.cadc.ac.User;
 import ca.nrc.cadc.ac.UserNotFoundException;
@@ -300,6 +301,26 @@ public class GroupPermissionsIntTest {
             return get.getResponseCode();
         });
         Assert.assertEquals("response code for " + url, 400, code);
+    }
+
+    @Test
+    public void testRecreateDeletedGroup() throws Exception {
+        final String name = createGroup(memberID, null);
+        as(owner, () -> {
+            gmsClient.deleteGroup(name);
+            return null;
+        });
+
+        // deleted group names stay allocated to the owner
+        final Group again = new Group(new GroupURI(serviceURI, name));
+        assertFails("create deleted group as another user", GroupAlreadyExistsException.class, member,
+            () -> gmsClient.createGroup(again));
+        assertFails("get deleted group", GroupNotFoundException.class, () -> gmsClient.getGroup(name));
+
+        as(owner, () -> gmsClient.createGroup(again));
+        Group g = as(owner, () -> gmsClient.getGroup(name));
+        Assert.assertEquals("owner", ConfigUsers.getInstance().getOwnerUsername(), g.getOwner().getHttpPrincipal().getName());
+        assertMembers(name, 0, 0);
     }
 
     // create a group owned by the owner user, with an optional user member and user admin
