@@ -291,8 +291,8 @@ public class OIDCIntTests {
                     }
                     log.debug("code: " + code);
                     log.debug("state: " + state);
-                    Assert.assertNotNull(code);
-                    Assert.assertNotNull(state);
+                    Assert.assertNotNull("no authorization code in redirect: " + redirect, code);
+                    Assert.assertNotNull("no state in redirect: " + redirect, state);
                     Assert.assertTrue(state.equals("12345"));
                     
                     return code;
@@ -338,7 +338,7 @@ public class OIDCIntTests {
 
         } catch (Throwable t) {
             log.debug("unexpected: " + t.getMessage(), t);
-            Assert.fail("unexpected: " + t.getMessage());
+            Assert.fail("unexpected: " + t);
         }
         log.info("end test for validating JWT");
     }

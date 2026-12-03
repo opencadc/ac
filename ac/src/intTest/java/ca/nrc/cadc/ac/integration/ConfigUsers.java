@@ -87,6 +87,7 @@ import java.util.Set;
 import javax.security.auth.Subject;
 import org.apache.log4j.Logger;
 import org.junit.Assert;
+import org.junit.Assume;
 import static org.junit.Assert.assertEquals;
 
 /**
@@ -126,6 +127,7 @@ public class ConfigUsers {
 
     private ConfigUsers() {
         log.debug("User serviceURI: " + AC_SERVICE_ID);
+        UsersInit.init();
     }
 
     public static ConfigUsers getInstance() {
@@ -214,11 +216,15 @@ public class ConfigUsers {
     }
 
     /**
-     * Get the credentials for a registered user from the .netrc file.
-     * The .netrc file must contain an entry for the host part of the ac service URL.
+     * Get the credentials for a registered user: the login user from UsersInit when the test
+     * users are created locally, otherwise the ~/.netrc entry for the host part of the ac service URL.
+     * Tests calling this are skipped when neither is available.
      * @return PasswordAuthentication containing the login and password
      */
     public PasswordAuthentication getPasswordAuthUser() {
+        if (passwordAuthUser == null) {
+            passwordAuthUser = UsersInit.getLoginUser();
+        }
         if (passwordAuthUser == null) {
             NetrcFile netrc = new NetrcFile();
             RegistryClient regClient = new RegistryClient();
@@ -226,7 +232,10 @@ public class ConfigUsers {
                     .getServiceURL(URI.create(ConfigUsers.AC_SERVICE_ID), Standards.UMS_LOGIN_01, AuthMethod.ANON);
             log.info("loginUrl: " + loginUrl);
             passwordAuthUser = netrc.getCredentials(loginUrl.getHost(), true);
-            Assert.assertNotNull("~/.netrc credentials required for host: " + loginUrl.getHost(), passwordAuthUser);
+            if (passwordAuthUser == null) {
+                log.warn("no login user: ~/.netrc has no credentials for " + loginUrl.getHost() + " - skipping test");
+            }
+            Assume.assumeNotNull(passwordAuthUser);
         }
         return passwordAuthUser;
     }

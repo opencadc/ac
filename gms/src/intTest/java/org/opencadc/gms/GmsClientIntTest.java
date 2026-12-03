@@ -75,17 +75,25 @@ import ca.nrc.cadc.ac.GroupNotFoundException;
 import ca.nrc.cadc.ac.Role;
 import ca.nrc.cadc.ac.User;
 import ca.nrc.cadc.ac.client.GMSClient;
+import ca.nrc.cadc.auth.AuthMethod;
 import ca.nrc.cadc.auth.AuthenticationUtil;
 import ca.nrc.cadc.auth.HttpPrincipal;
+import ca.nrc.cadc.net.HttpGet;
+import ca.nrc.cadc.reg.Standards;
+import ca.nrc.cadc.reg.client.RegistryClient;
 import ca.nrc.cadc.util.Log4jInit;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URL;
 import java.security.AccessControlException;
 import java.security.Principal;
 import java.security.PrivilegedActionException;
 import java.security.PrivilegedExceptionAction;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -1266,6 +1274,18 @@ public class GmsClientIntTest
             group = getMembershipAs(testGroupID, Role.MEMBER, ConfigUsers.getInstance().getMemberSubject());
             assertNotNull(group);
             assertEquals(testGroupID, group.getID().getName());
+
+            // IVOA GMS search (text/plain response): is member of group
+            assertEquals(testGroupID,
+                         ivoaSearchAs("?group=" + testGroupID, ConfigUsers.getInstance().getMemberSubject()));
+            assertEquals("", ivoaSearchAs("?group=" + testGroupID, ConfigUsers.getInstance().getRegisteredSubject()));
+            assertEquals("", ivoaSearchAs("?group=foo-" + UUID.randomUUID(), ConfigUsers.getInstance().getMemberSubject()));
+
+            // IVOA GMS search: all memberships
+            List<String> memberships = Arrays.asList(
+                    ivoaSearchAs("", ConfigUsers.getInstance().getMemberSubject()).split("\n"));
+            assertTrue("missing " + testGroupID + " in " + memberships, memberships.contains(testGroupID));
+            assertTrue("missing " + adminGroupID + " in " + memberships, memberships.contains(adminGroupID));
         } finally {
             for (int i = 1; i <= NUM_SEARCH_GROUPS; i++) // create multiple test group structures
             {
@@ -1596,6 +1616,34 @@ public class GmsClientIntTest
                 public Group run() throws Exception
                 {
                     return gmsClient.getMembership(groupID, role);
+                }
+            });
+        }
+        catch (PrivilegedActionException e)
+        {
+            throw e.getException();
+        }
+    }
+
+    // IVOA GMS 1.0 search: returns the trimmed text/plain response body
+    private String ivoaSearchAs(final String query, final Subject subject) throws Exception
+    {
+        RegistryClient rc = new RegistryClient();
+        URL searchURL = rc.getServiceURL(serviceURI, Standards.GMS_SEARCH_10, AuthMethod.CERT);
+        final URL url = new URL(searchURL.toExternalForm() + query);
+        try
+        {
+            return Subject.doAs(subject, new PrivilegedExceptionAction<String>()
+            {
+                @Override
+                public String run() throws Exception
+                {
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    HttpGet get = new HttpGet(url, out);
+                    get.run();
+                    assertEquals("response code for " + url, 200, get.getResponseCode());
+                    assertEquals("content type for " + url, "text/plain", get.getContentType());
+                    return out.toString().trim();
                 }
             });
         }

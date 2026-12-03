@@ -27,17 +27,10 @@
  */
 package org.opencadc.gms;
 
-import ca.nrc.cadc.ac.Group;
-import ca.nrc.cadc.ac.GroupNotFoundException;
-import ca.nrc.cadc.ac.server.GroupPersistence;
 import ca.nrc.cadc.ac.server.PluginFactory;
 import ca.nrc.cadc.ac.server.ldap.LdapConfig;
 import ca.nrc.cadc.ac.server.ldap.LdapConfig.SystemState;
 import ca.nrc.cadc.auth.AuthMethod;
-import ca.nrc.cadc.auth.AuthenticationUtil;
-import ca.nrc.cadc.auth.HttpPrincipal;
-import ca.nrc.cadc.auth.PrincipalExtractor;
-import ca.nrc.cadc.auth.X509CertificateChain;
 import ca.nrc.cadc.net.TransientException;
 import ca.nrc.cadc.reg.Standards;
 import ca.nrc.cadc.reg.client.LocalAuthority;
@@ -51,19 +44,12 @@ import ca.nrc.cadc.vosi.avail.CheckWebService;
 import java.io.File;
 import java.net.URI;
 import java.net.URL;
-import java.security.Principal;
-import java.security.PrivilegedExceptionAction;
-import java.util.HashSet;
 import java.util.NoSuchElementException;
-import java.util.Set;
-import java.util.UUID;
-import javax.security.auth.Subject;
 import org.apache.log4j.Logger;
 
 public class ServiceAvailability implements AvailabilityPlugin {
     private static final Logger log = Logger.getLogger(ServiceAvailability.class);
 
-    private static final String CALLER_UID = "cadcregtest1"; // TODO configuration?
     private static final File AAI_PEM_FILE = new File(System.getProperty("user.home") + "/.ssl/cadcproxy.pem");
 
     @Override
@@ -147,33 +133,8 @@ public class ServiceAvailability implements AvailabilityPlugin {
                 }
             }
 
-            Subject subject = AuthenticationUtil.getSubject(new PrincipalExtractor() {
-                public Set<Principal> getPrincipals() {
-                    Set<Principal> ret = new HashSet<Principal>();
-                    ret.add(new HttpPrincipal(CALLER_UID));
-                    return ret;
-                }
-
-                public X509CertificateChain getCertificateChain() {
-                    return null;
-                }
-            });
-            log.debug("test subject: " + subject);
-            
-            // make one group query
-            Subject.doAs(subject, new PrivilegedExceptionAction<Object>() {
-                public Object run() throws Exception {
-                    PluginFactory factory = new PluginFactory();
-                    GroupPersistence dao = factory.createGroupPersistence();
-
-//                    try {
-//                        //Group g = dao.getGroup(UUID.randomUUID().toString());
-//                    } catch (GroupNotFoundException ignore) {
-//                    }
-                    return null;
-                }
-            });
-        
+            PluginFactory factory = new PluginFactory();
+            factory.createGroupPersistence().checkAvailability();
         } catch (Exception ex) {
             StringBuilder sb = new StringBuilder();
             // strip IllegalStateException

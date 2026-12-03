@@ -64,113 +64,78 @@
  *
  ************************************************************************
  */
-package org.opencadc.gms;
 
-import ca.nrc.cadc.auth.AuthMethod;
-import ca.nrc.cadc.net.HttpGet;
-import ca.nrc.cadc.reg.Standards;
-import ca.nrc.cadc.reg.client.RegistryClient;
+package ca.nrc.cadc.ac.integration;
+
+import ca.nrc.cadc.ac.client.UserClient;
+import ca.nrc.cadc.auth.HttpPrincipal;
 import ca.nrc.cadc.util.Log4jInit;
-import java.io.ByteArrayOutputStream;
+import com.unboundid.ldap.sdk.Entry;
+import com.unboundid.ldap.sdk.LDAPConnection;
 import java.net.URI;
-import java.net.URL;
 import java.security.PrivilegedExceptionAction;
+import java.util.List;
+import java.util.Set;
 import javax.security.auth.Subject;
+import javax.security.auth.x500.X500Principal;
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
 import org.junit.Assert;
+import org.junit.Assume;
+import org.junit.BeforeClass;
 import org.junit.Test;
 
 /**
- * @author majorb
- *
+ * Checks that the int test users in UsersInit.LDIF_FILE are present in LDAP (adding them
+ * if needed) and resolvable by ac through their X509 identity.
  */
-public class MembershipTests {
-    
-    private static final Logger log = Logger.getLogger(MembershipTests.class);
-    
-    static String TEST_GROUP1 = "CADC_TEST1-Staff";
-    static String TEST_GROUP2 = "CADC_TEST2-Staff";
-    URL searchURL;
-    
-    public MembershipTests() throws Exception {
-        Log4jInit.setLevel("org.opencadc.gms", Level.DEBUG);
-        RegistryClient rc = new RegistryClient();
-        searchURL = rc.getServiceURL(URI.create(ConfigUsers.GMS_SERVICE_ID), Standards.GMS_SEARCH_10, AuthMethod.CERT);
-    }
-    
-    @Test
-    public void testIsMemberTrue() {
-        try {
-            Subject.doAs(ConfigUsers.getInstance().getOwnerSubject(), new PrivilegedExceptionAction<Object>() {
-                @Override
-                public Object run() throws Exception {
-                    URL isMemberURL = new URL(searchURL.toString() + "?group=" + TEST_GROUP1);
-                    ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    HttpGet get = new HttpGet(isMemberURL, out);
-                    get.run();
-                    Assert.assertEquals(200, get.getResponseCode());
-                    Assert.assertEquals("text/plain", get.getContentType());
-                    String response = out.toString();
-                    Assert.assertEquals(TEST_GROUP1, response.trim());
-                    return null;
-                }
-            });
-        } catch (Throwable t) {
-            log.info("unexpected: " + t.getMessage(), t);
-            Assert.fail("unexpected: " + t.getMessage());
-        }
-    }
-    
-    @Test
-    public void testIsMemberFalse() {
-        try {
-            Subject.doAs(ConfigUsers.getInstance().getOwnerSubject(), new PrivilegedExceptionAction<Object>() {
-                @Override
-                public Object run() throws Exception {
-                    URL isMemberURL = new URL(searchURL.toString() + "?group=foo");
-                    ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    HttpGet get = new HttpGet(isMemberURL, out);
-                    get.run();
-                    Assert.assertEquals(200, get.getResponseCode());
-                    Assert.assertEquals("text/plain", get.getContentType());
-                    String response = out.toString();
-                    Assert.assertEquals("", response.trim());
-                    return null;
-                }
-            });
-        } catch (Throwable t) {
-            log.info("unexpected: " + t.getMessage(), t);
-            Assert.fail("unexpected: " + t.getMessage());
-        }
-    }
-    
-    @Test
-    public void testGetMemberships() throws Exception{
-            Subject.doAs(ConfigUsers.getInstance().getOwnerSubject(), new PrivilegedExceptionAction<Object>() {
-                @Override
-                public Object run() throws Exception {
-                    ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    HttpGet get = new HttpGet(searchURL, out);
-                    get.run();
-                    Assert.assertEquals(200, get.getResponseCode());
-                    Assert.assertEquals("text/plain", get.getContentType());
-                    String response = out.toString();
-                    String[] groups = response.split("\n");
-                    boolean found1 = false, found2 = false;
-                    for (String group : groups) {
-                        if (TEST_GROUP1.equals(group)) {
-                            found1 = true;
-                        }
-                        if (TEST_GROUP2.equals(group)) {
-                            found2 = true;
-                        }
-                    }
-                    Assert.assertTrue(found1);
-                    Assert.assertTrue(found2);
-                    return null;
-                }
-            });
+public class TestUsersInit {
+    private static final Logger log = Logger.getLogger(TestUsersInit.class);
+
+    private static final String LDAP_USERNAME_ATTR = "cn";
+    private static final String LDAP_X500_ATTR = "distinguishedName";
+
+    static {
+        Log4jInit.setLevel("ca.nrc.cadc.ac", Level.INFO);
     }
 
+    @BeforeClass
+    public static void setup() {
+        Assume.assumeTrue(UsersInit.LDAP_URL_PROP + " not set", UsersInit.isEnabled());
+        List<String> added = UsersInit.init();
+        log.info("test users added: " + added);
+    }
+
+    @Test
+    public void testUsersInLdap() throws Exception {
+        List<Entry> expected = UsersInit.readEntries();
+        Assert.assertFalse("no users in " + UsersInit.LDIF_FILE, expected.isEmpty());
+        try (LDAPConnection conn = UsersInit.connect()) {
+            for (Entry e : expected) {
+                Assert.assertNotNull("missing in LDAP: " + e.getDN(), conn.getEntry(e.getDN(), "1.1"));
+            }
+        }
+    }
+
+    @Test
+    public void testUsersResolvedByAc() throws Exception {
+        Subject privSubject = ConfigUsers.getInstance().getPrivSubject();
+        UserClient client = new UserClient(new URI(ConfigUsers.AC_SERVICE_ID));
+        for (Entry e : UsersInit.readEntries()) {
+            final String username = e.getAttributeValue(LDAP_USERNAME_ATTR);
+            final String dn = e.getAttributeValue(LDAP_X500_ATTR);
+            if (dn == null) {
+                continue; // not a user entry
+            }
+            Subject.doAs(privSubject, (PrivilegedExceptionAction<Object>) () -> {
+                Subject s = new Subject();
+                s.getPrincipals().add(new X500Principal(dn));
+                client.augmentSubject(s);
+                Set<HttpPrincipal> http = s.getPrincipals(HttpPrincipal.class);
+                Assert.assertEquals("username for " + dn, 1, http.size());
+                Assert.assertEquals("username for " + dn, username, http.iterator().next().getName());
+                return null;
+            });
+        }
+    }
 }

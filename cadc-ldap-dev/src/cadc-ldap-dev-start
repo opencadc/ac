@@ -1,26 +1,66 @@
 #!/bin/bash
 
-echo -n "START: "
-date 
+# Idempotent: works with an empty /data or a persistent /data mount, which may
+# already contain an instance (with or without the CADC suffix and content).
 
-#export DS_SUFFIX_NAME="dc=canfar,dc=net"
+SUFFIX="dc=canfar,dc=net"
+BACKEND="canfar"
+INIT_LDIF=/usr/share/cadc-ldap-dev/cadc-init.ldif
+PROXY_DN="uid=webproxy,ou=SpecialUsers,${SUFFIX}"
+LDAP_URL="ldap://localhost:3389"
+DM="cn=Directory Manager"
+
+echo -n "START: "
+date
 
 # start ldap server
 /usr/lib/dirsrv/dscontainer -r &
+DS_PID=$!
 
-sleep 10
+# wait until the server accepts Directory Manager binds
+until ldapwhoami -x -H "$LDAP_URL" -D "$DM" -w "$DS_DM_PASSWORD" > /dev/null 2>&1; do
+    if ! kill -0 $DS_PID 2> /dev/null; then
+        echo "dscontainer exited before becoming ready"
+        exit 1
+    fi
+    sleep 1
+done
 
 # enable dynamic plugin activation
 /usr/sbin/dsconf -D "cn=config" localhost config replace nsslapd-dynamic-plugins=on
 
-
 # enable memberof plugin
 /usr/sbin/dsconf -D "cn=Directory Manager" localhost plugin memberof enable
+# CADC groups list members in uniqueMember; ac/gms derive memberships from memberOf
+/usr/sbin/dsconf -D "cn=Directory Manager" localhost plugin memberof set --groupattr uniqueMember member
 
-# create backend
-/usr/sbin/dsconf localhost backend create --suffix "dc=canfar,dc=net" --be-name userRoot
+# create backend unless the suffix is already served
+if /usr/sbin/dsconf localhost backend suffix list | grep -qiF "${SUFFIX} ("; then
+    echo "backend for ${SUFFIX} exists"
+else
+    /usr/sbin/dsconf localhost backend create --suffix "$SUFFIX" --be-name "$BACKEND"
+fi
 
-echo 
+# load the base tree unless the suffix entry already exists
+if ldapsearch -x -H "$LDAP_URL" -D "$DM" -w "$DS_DM_PASSWORD" -b "$SUFFIX" -s base "(objectclass=*)" 1.1 > /dev/null 2>&1; then
+    echo "${SUFFIX} content exists"
+else
+    ldapadd -x -H "$LDAP_URL" -D "$DM" -w "$DS_DM_PASSWORD" -f "$INIT_LDIF"
+fi
+
+# rebuild memberOf for groups created before the uniqueMember setting (persistent /data)
+/usr/sbin/dsconf -D "cn=Directory Manager" localhost plugin memberof fixup -f "(objectClass=*)" "ou=ds,${SUFFIX}"
+
+# sync the webproxy password with the services' proxyPassword
+if [ -n "$DS_PROXY_PASSWORD" ]; then
+    printf 'dn: %s\nchangetype: modify\nreplace: objectClass\nobjectClass: top\nobjectClass: account\nobjectClass: simpleSecurityObject\n-\nreplace: userPassword\nuserPassword: %s\n' \
+        "$PROXY_DN" "$DS_PROXY_PASSWORD" \
+        | ldapmodify -x -H "$LDAP_URL" -D "$DM" -w "$DS_DM_PASSWORD"
+else
+    echo "WARNING: DS_PROXY_PASSWORD not set: ${PROXY_DN} cannot bind"
+fi
+
+echo
 echo -n "config DONE: "
 date
 

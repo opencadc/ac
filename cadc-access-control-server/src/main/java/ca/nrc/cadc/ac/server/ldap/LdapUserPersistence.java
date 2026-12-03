@@ -112,6 +112,17 @@ public class LdapUserPersistence extends LdapPersistence implements UserPersiste
         super.shutdown();
     }
 
+    @Override
+    public void checkAvailability() throws TransientException {
+        LdapConnections conns = new LdapConnections(this);
+        try {
+            LdapUserDAO userDAO = new LdapUserDAO(conns);
+            userDAO.checkAvailability();
+        } finally {
+            conns.releaseConnections();
+        }
+    }
+
     /**
      * Add the user to the users tree.
      *

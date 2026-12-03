@@ -100,6 +100,9 @@ import static org.junit.Assert.assertEquals;
  * - ~/.netrc entry for the host part of the ac service URL with login and password for a registered user. It can be
  * one of the above users.
  *
+ * Local/dev deployments: the users and groups in int-test-users.ldif are added to LDAP when
+ * -Dorg.opencadc.gms.ldapURL is set (see UsersInit).
+ *
  * @author andamian
  */
 public class ConfigUsers {
@@ -125,6 +128,7 @@ public class ConfigUsers {
 
     private ConfigUsers() {
         log.debug("User serviceURI: " + AC_SERVICE_ID);
+        UsersInit.init();
     }
 
     public static ConfigUsers getInstance() {

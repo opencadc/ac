@@ -409,6 +409,22 @@ public class LdapGroupDAO extends LdapDAO {
 
 
     /**
+     * Check that the groups and admin groups trees exist. When the system is online,
+     * also check that the groups tree is readable through the read-write pool.
+     *
+     * @throws IllegalStateException If a tree does not exist or is not readable.
+     * @throws TransientException    If an temporary, unexpected problem occurred.
+     */
+    public void checkAvailability() throws TransientException {
+        LDAPConnection readOnlyConn = getReadOnlyConnection();
+        checkEntryExists(readOnlyConn, config.getGroupsDN());
+        checkEntryExists(readOnlyConn, config.getAdminGroupsDN());
+        if (LdapConfig.SystemState.ONLINE.equals(config.getSystemState())) {
+            checkEntryExists(getReadWriteConnection(), config.getGroupsDN());
+        }
+    }
+
+    /**
      * Get all group names.
      *
      * @return A collection of strings

@@ -77,7 +77,6 @@ import ca.nrc.cadc.auth.RunnableAction;
 import ca.nrc.cadc.auth.SSOCookieManager;
 import ca.nrc.cadc.net.HttpGet;
 import ca.nrc.cadc.net.HttpPost;
-import ca.nrc.cadc.net.NetrcFile;
 import ca.nrc.cadc.reg.Standards;
 import ca.nrc.cadc.reg.client.RegistryClient;
 import ca.nrc.cadc.util.Log4jInit;
@@ -98,6 +97,8 @@ import org.jdom2.Element;
 import org.jdom2.JDOMException;
 import org.jdom2.input.SAXBuilder;
 import org.junit.Assert;
+import org.junit.Assume;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
@@ -118,6 +119,11 @@ public class ResetPasswordIntTest
     {
         Log4jInit.setLevel("ca.nrc.cadc.ac", Level.INFO);
         Log4jInit.setLevel("ca.nrc.cadc.reg", Level.INFO);
+
+        if (UsersInit.isEnabled()) {
+            // tests are skipped in skipOnLocalStack()
+            return;
+        }
 
         URI umsServiceURI = URI.create(ConfigUsers.AC_SERVICE_ID);
 
@@ -167,6 +173,13 @@ public class ResetPasswordIntTest
         Assert.assertNotNull(email);
     }
 
+    @Before
+    public void skipOnLocalStack() {
+        // password reset requires a TLS connection between ac and LDAP and an LDAP password
+        // policy, neither of which the local (dev LDAP) stack provides
+        Assume.assumeFalse("password reset not supported on the local stack", UsersInit.isEnabled());
+    }
+
     private void getDelegationToken(final ByteArrayOutputStream out) throws Exception
     {
         // as the priv user, get the scoped token for the user with the email address
@@ -192,8 +205,8 @@ public class ResetPasswordIntTest
         RegistryClient regClient = new RegistryClient();
         postServiceURL = regClient
                 .getServiceURL(umsServiceURI, Standards.UMS_RESETPASS_01, AuthMethod.CERT);
-        NetrcFile netrc = new NetrcFile();
-        PasswordAuthentication pa = netrc.getCredentials(postServiceURL.getHost(), false);
+        // reset to the current password so the login user stays usable
+        PasswordAuthentication pa = ConfigUsers.getInstance().getPasswordAuthUser();
         // put the new password into the parameters
         params = new HashMap<String, Object>();
         params.put("password", pa.getPassword());
