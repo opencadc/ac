@@ -40,7 +40,6 @@ dependencies {
     runtimeOnly 'org.opencadc:cadc-access-control-identity:[1.1.0,)'
 
     testImplementation 'junit:junit:[4.0,)'
-    testImplementation 'org.easymock:easymock:[3.0,)'
     testImplementation 'xerces:xercesImpl:[2.0,)'
     testImplementation 'org.skyscreamer:jsonassert:[1.0,)'
     testImplementation 'com.unboundid:unboundid-ldapsdk:[4.0.5,5.0)'
