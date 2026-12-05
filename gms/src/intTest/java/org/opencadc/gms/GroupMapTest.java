@@ -67,9 +67,15 @@
 
 package org.opencadc.gms;
 
+import ca.nrc.cadc.auth.AuthMethod;
+import ca.nrc.cadc.net.HttpGet;
+import ca.nrc.cadc.net.NetUtil;
+import ca.nrc.cadc.reg.Standards;
 import ca.nrc.cadc.reg.client.RegistryClient;
 import ca.nrc.cadc.util.Log4jInit;
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
+import java.net.URL;
 import java.security.PrivilegedExceptionAction;
 import java.util.Iterator;
 import javax.security.auth.Subject;
@@ -107,5 +113,26 @@ public class GroupMapTest {
             PosixGroup pg = iter.next();
             log.info(pg.getGroupURI() + " aka " + pg.getGID());
         }
+    }
+
+    @Test
+    public void testGroupMapInvalidParams() throws Exception {
+        assertBadRequest("gid=abc");
+        assertBadRequest("group=" + NetUtil.encode("ivo://opencadc.org/gms?bad name"));
+        assertBadRequest("group=" + NetUtil.encode("not a uri"));
+        assertBadRequest("group=" + NetUtil.encode("ivo://other.org/gms?foo"));
+    }
+
+    private void assertBadRequest(String query) throws Exception {
+        URL gidmapURL = new RegistryClient().getServiceURL(URI.create(ConfigUsers.GMS_SERVICE_ID),
+            Standards.POSIX_GROUPMAP, AuthMethod.CERT);
+        URL url = new URL(gidmapURL.toExternalForm() + "?" + query);
+        int code = Subject.doAs(ConfigUsers.getInstance().getOwnerSubject(), (PrivilegedExceptionAction<Integer>) () -> {
+            HttpGet get = new HttpGet(url, new ByteArrayOutputStream());
+            get.run();
+            log.debug("GET " + url + ": " + get.getResponseCode() + " " + get.getThrowable());
+            return get.getResponseCode();
+        });
+        Assert.assertEquals("response code for " + url, 400, code);
     }
 }

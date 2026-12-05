@@ -189,7 +189,7 @@ public class CreateAction extends AbstractAction {
 
     private void addUserMember(Group group, String userID, String userIDType) throws
             UserNotFoundException, MemberAlreadyExistsException, GroupNotFoundException {
-        Principal userPrincipal = AuthenticationUtil.createPrincipal(userID, userIDType);
+        Principal userPrincipal = createUserPrincipal(userID, userIDType);
         final IdentityManager im = AuthenticationUtil.getIdentityManager();
 
         User toAdd = new User();

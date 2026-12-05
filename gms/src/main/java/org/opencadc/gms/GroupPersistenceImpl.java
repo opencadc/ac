@@ -91,6 +91,7 @@ import java.net.URISyntaxException;
 import java.security.AccessControlException;
 import java.security.PrivilegedActionException;
 import java.security.PrivilegedExceptionAction;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -120,13 +121,22 @@ public class GroupPersistenceImpl extends LdapGroupPersistence
     }
 
     private final MultiValuedProperties config;
+    private final List<String> reservedPrefixes = new ArrayList<>();
 
     public GroupPersistenceImpl()
     {
         super();
         PropertiesReader pr = new PropertiesReader(CONFIG_FILE);
         this.config = pr.getAllProperties();
-        super.setDetailSelector(new ArchiveGroupDetailSelector(config.keySet()));
+        // the service config keys share the file with the reserved group name prefixes
+        for (String key : config.keySet())
+        {
+            if (!key.startsWith(GroupsConfig.GROUPS_KEY + "."))
+            {
+                reservedPrefixes.add(key);
+            }
+        }
+        super.setDetailSelector(new ArchiveGroupDetailSelector(reservedPrefixes));
     }
     
     // for mock gest support
@@ -263,7 +273,7 @@ public class GroupPersistenceImpl extends LdapGroupPersistence
             }
 
             log.debug(("validate user: " + username));
-            if (username.equals(authUserAndGroup.authUser.getName()))
+            if (authUserAndGroup.authUser.getName().equals(username))
             {
                 log.debug("config: " + authUserAndGroup.prefix + "=" + username +
                           " allows creation of: " + groupName);
@@ -289,9 +299,11 @@ public class GroupPersistenceImpl extends LdapGroupPersistence
             throw new IllegalArgumentException("group name cannot be null or empty");
         }
         AuthUserAndGroup authUserAndGroup = null;
-        for (String prefix : config.keySet())
+        for (String prefix : reservedPrefixes)
         {
-            if (StringUtil.startsWithCaseInsensitive(groupName, prefix))
+            // longest matching prefix wins
+            if (StringUtil.startsWithCaseInsensitive(groupName, prefix)
+                && (authUserAndGroup == null || prefix.length() > authUserAndGroup.prefix.length()))
             {
                 authUserAndGroup = new AuthUserAndGroup();
                 authUserAndGroup.prefix = prefix;

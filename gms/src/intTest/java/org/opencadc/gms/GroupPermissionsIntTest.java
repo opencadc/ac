@@ -73,23 +73,37 @@ import ca.nrc.cadc.ac.GroupNotFoundException;
 import ca.nrc.cadc.ac.User;
 import ca.nrc.cadc.ac.UserNotFoundException;
 import ca.nrc.cadc.ac.client.GMSClient;
+import ca.nrc.cadc.ac.client.UserClient;
+import ca.nrc.cadc.ac.xml.GroupWriter;
 import ca.nrc.cadc.auth.AuthMethod;
+import ca.nrc.cadc.auth.AuthenticationUtil;
 import ca.nrc.cadc.auth.HttpPrincipal;
+import ca.nrc.cadc.auth.NumericPrincipal;
+import ca.nrc.cadc.net.FileContent;
+import ca.nrc.cadc.net.HttpDelete;
 import ca.nrc.cadc.net.HttpGet;
+import ca.nrc.cadc.net.HttpPost;
+import ca.nrc.cadc.net.HttpUpload;
+import ca.nrc.cadc.net.NetUtil;
 import ca.nrc.cadc.reg.Standards;
 import ca.nrc.cadc.reg.client.RegistryClient;
 import ca.nrc.cadc.util.Log4jInit;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.security.AccessControlException;
+import java.security.Principal;
 import java.security.PrivilegedActionException;
 import java.security.PrivilegedExceptionAction;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import javax.security.auth.Subject;
+import javax.security.auth.x500.X500Principal;
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
 import org.junit.After;
@@ -101,6 +115,7 @@ import org.junit.Test;
  * - read: members, admins and the owner
  * - modify (including adding/removing members): admins and the owner
  * - delete: owner only
+ * - modify/delete request edge cases (group name mismatch, members without an http identity)
  */
 public class GroupPermissionsIntTest {
     private static final Logger log = Logger.getLogger(GroupPermissionsIntTest.class);
@@ -321,6 +336,155 @@ public class GroupPermissionsIntTest {
         Group g = as(owner, () -> gmsClient.getGroup(name));
         Assert.assertEquals("owner", ConfigUsers.getInstance().getOwnerUsername(), g.getOwner().getHttpPrincipal().getName());
         assertMembers(name, 0, 0);
+    }
+
+    @Test
+    public void testModifyGroupNameMismatch() throws Exception {
+        final String name = createGroup(memberID, null);
+        final String other = createGroup(memberID, null);
+
+        // body for a different group than the one in the path
+        Group body = as(owner, () -> gmsClient.getGroup(other));
+        body.description = "modified through " + name;
+        body.getUserMembers().clear();
+        Assert.assertEquals("response code", 400, postGroup(name, body));
+        Assert.assertEquals("response code (no group in path)", 400, postGroup(null, body));
+
+        Group actual = as(owner, () -> gmsClient.getGroup(other));
+        Assert.assertNull("description", actual.description);
+        assertMembers(other, 1, 0);
+        assertMembers(name, 1, 0);
+    }
+
+    @Test
+    public void testDeleteGroupWithX500OnlyMember() throws Exception {
+        final X500Principal x500 = new X500Principal("CN=gmsinttest" + System.currentTimeMillis() + ",OU=cadc,O=hia,C=ca");
+        final UserClient userClient = new UserClient(URI.create(ConfigUsers.AC_SERVICE_ID));
+        as(ConfigUsers.getInstance().getPrivSubject(), () -> userClient.createUser(x500));
+        try {
+            final String name = createGroup(null, null);
+            as(owner, () -> {
+                gmsClient.addUserMember(name, x500);
+                return null;
+            });
+            Group g = as(owner, () -> gmsClient.getGroup(name));
+            Assert.assertEquals("user members", 1, g.getUserMembers().size());
+            Assert.assertTrue("x500 member", g.getUserMembers().iterator().next().getIdentities().contains(x500));
+
+            as(owner, () -> {
+                gmsClient.deleteGroup(name);
+                return null;
+            });
+            assertFails("get deleted group", GroupNotFoundException.class, () -> gmsClient.getGroup(name));
+        } finally {
+            deleteUser(x500);
+        }
+    }
+
+    @Test
+    public void testUserMemberByHttpID() throws Exception {
+        checkAddRemoveUserMember(HttpPrincipal.class);
+    }
+
+    @Test
+    public void testUserMemberByX500ID() throws Exception {
+        checkAddRemoveUserMember(X500Principal.class);
+    }
+
+    @Test
+    public void testUserMemberByCadcID() throws Exception {
+        checkAddRemoveUserMember(NumericPrincipal.class);
+    }
+
+    @Test
+    public void testUserMemberUnsupportedIdType() throws Exception {
+        final String name = createGroup(memberID, null);
+        final String username = ConfigUsers.getInstance().getMemberUsername();
+        for (String idType : new String[] {"POSIX", "OpenID", "unknown"}) {
+            Assert.assertEquals("add with idType=" + idType, 400, putUserMember(name, username, idType));
+            Assert.assertEquals("remove with idType=" + idType, 400, deleteUserMember(name, username, idType));
+        }
+        assertMembers(name, 1, 0);
+    }
+
+    // add and remove the member user identified by its principal of the given type
+    private void checkAddRemoveUserMember(Class<? extends Principal> idClass) throws Exception {
+        Set<? extends Principal> ids = ConfigUsers.getInstance().getAugmentedMemberSubject().getPrincipals(idClass);
+        Assert.assertFalse("member has a " + idClass.getSimpleName(), ids.isEmpty());
+        final Principal id = ids.iterator().next();
+
+        final String name = createGroup(null, null);
+        as(owner, () -> {
+            gmsClient.addUserMember(name, id);
+            return null;
+        });
+        assertMembers(name, 1, 0);
+        Assert.assertTrue("member added by " + idClass.getSimpleName(), hasUserMember(name, memberID));
+
+        as(owner, () -> {
+            gmsClient.removeUserMember(name, id);
+            return null;
+        });
+        assertMembers(name, 0, 0);
+    }
+
+    // DELETE /groups/{name}/userMembers/{userID}?idType={idType}; returns the response code
+    private int deleteUserMember(String name, String userID, String idType) throws Exception {
+        HttpDelete delete = new HttpDelete(userMemberURL(name, userID, idType), false);
+        as(owner, () -> {
+            delete.run();
+            return null;
+        });
+        return delete.getResponseCode();
+    }
+
+    private URL userMemberURL(String name, String userID, String idType) throws Exception {
+        URL groupsURL = new RegistryClient().getServiceURL(serviceURI, Standards.GMS_GROUPS_01, AuthMethod.CERT);
+        return new URL(groupsURL + "/" + name + "/userMembers/" + NetUtil.encode(userID) + "?idType=" + idType);
+    }
+
+    // PUT /groups/{name}/userMembers/{userID}?idType={idType}; returns the response code
+    private int putUserMember(String name, String userID, String idType) throws Exception {
+        HttpUpload put = new HttpUpload(new ByteArrayInputStream(new byte[0]), userMemberURL(name, userID, idType));
+        put.setContentType("application/x-www-form-urlencoded");
+        as(owner, () -> {
+            put.run();
+            return null;
+        });
+        return put.getResponseCode();
+    }
+
+    // POST the group to /groups/{name}; returns the response code
+    private int postGroup(String name, Group group) throws Exception {
+        URL groupsURL = new RegistryClient().getServiceURL(serviceURI, Standards.GMS_GROUPS_01, AuthMethod.CERT);
+        URL url = new URL(groupsURL.toExternalForm() + (name == null ? "" : "/" + name));
+        StringBuilder xml = new StringBuilder();
+        new GroupWriter().write(group, xml);
+        return as(owner, () -> {
+            HttpPost post = new HttpPost(url, new FileContent(xml.toString(), "application/xml", StandardCharsets.UTF_8), false);
+            post.run();
+            log.debug("POST " + url + ": " + post.getResponseCode() + " " + post.getThrowable());
+            return post.getResponseCode();
+        });
+    }
+
+    private void deleteUser(X500Principal x500) {
+        try {
+            URL usersURL = new RegistryClient().getServiceURL(URI.create(ConfigUsers.AC_SERVICE_ID),
+                Standards.UMS_USERS_01, AuthMethod.CERT);
+            URL url = new URL(usersURL.toExternalForm() + "/" + NetUtil.encode(x500.getName())
+                + "?idType=" + AuthenticationUtil.getPrincipalType(x500) + "&hard=true");
+            HttpDelete delete = new HttpDelete(url, false);
+            as(ConfigUsers.getInstance().getPrivSubject(), () -> {
+                delete.run();
+                return null;
+            });
+            if (delete.getResponseCode() != 200) {
+                log.warn("could not delete test user " + x500 + ": " + delete.getResponseCode());
+            }
+        } catch (Exception ex) {
+            log.warn("could not delete test user " + x500 + ": " + ex);
+        }
     }
 
     // create a group owned by the owner user, with an optional user member and user admin

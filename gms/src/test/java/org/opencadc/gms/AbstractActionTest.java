@@ -69,15 +69,21 @@
 
 package org.opencadc.gms;
 
+import ca.nrc.cadc.auth.HttpPrincipal;
 import ca.nrc.cadc.auth.IdentityType;
+import ca.nrc.cadc.auth.NumericPrincipal;
 import ca.nrc.cadc.rest.SyncInput;
 import ca.nrc.cadc.util.Log4jInit;
+import java.util.UUID;
+import javax.security.auth.x500.X500Principal;
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class AbstractActionTest {
     private static final Logger log = Logger.getLogger(AbstractActionTest.class);
@@ -130,6 +136,24 @@ public class AbstractActionTest {
         assertEquals(expectedGroupName, requestInput.groupName);
         assertEquals(expectedMemberName, requestInput.memberName);
         assertEquals(expectedUserIDType, requestInput.userIDType);
+    }
+
+    @Test
+    public void testCreateUserPrincipal() {
+        assertEquals(new HttpPrincipal("user"), AbstractAction.createUserPrincipal("user", IdentityType.USERNAME.getValue()));
+        assertEquals(new X500Principal("CN=user,OU=cadc,O=hia,C=ca"),
+                AbstractAction.createUserPrincipal("CN=user,OU=cadc,O=hia,C=ca", IdentityType.X500.getValue()));
+        UUID id = UUID.randomUUID();
+        assertEquals(new NumericPrincipal(id), AbstractAction.createUserPrincipal(id.toString(), IdentityType.CADC.getValue()));
+
+        for (String idType : new String[] {IdentityType.POSIX.getValue(), IdentityType.OPENID.getValue(), "unknown"}) {
+            try {
+                AbstractAction.createUserPrincipal("1234", idType);
+                fail("expected IllegalArgumentException for idType " + idType);
+            } catch (IllegalArgumentException expected) {
+                assertTrue(expected.getMessage().contains(idType));
+            }
+        }
     }
 
     @Test(expected = IllegalArgumentException.class)

@@ -87,6 +87,7 @@ import java.util.HashMap;
 import javax.naming.Context;
 import javax.naming.InitialContext;
 import javax.security.auth.Subject;
+import javax.security.auth.x500.X500Principal;
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
 import org.junit.BeforeClass;
@@ -246,6 +247,85 @@ public class GroupPersistenceImplTest {
             log.error("unexpected exception", unexpected);
             fail("unexpected exception: " + unexpected);
         }
+    }
+
+    @Test
+    public void testValidateGroupWithoutHttpPrincipal() {
+        Subject x500Subject = new Subject();
+        x500Subject.getPrincipals().add(new X500Principal("CN=x500 only,OU=cadc,O=hia,C=ca"));
+        try {
+            GroupPersistenceImpl impl = new GroupPersistenceImpl() {
+                @Override
+                boolean isMember(String groupID) {
+                    return false;
+                }
+            };
+            for (String name : new String[] {"ALLOWED_USER-123", "ALLOWED_USER_AND_GROUP-123"}) {
+                try {
+                    impl.validateGroupName(x500Subject, name);
+                    fail("subject without http identity should throw AccessControlException: " + name);
+                } catch (AccessControlException expected) {
+                    log.debug("caught expected exception: " + expected);
+                }
+            }
+
+            // member of the configured group
+            impl = new GroupPersistenceImpl() {
+                @Override
+                boolean isMember(String groupID) {
+                    return true;
+                }
+            };
+            GroupPersistenceImpl.AuthUserAndGroup authUserAndGroup =
+                impl.validateGroupName(x500Subject, "ALLOWED_USER_AND_GROUP-123");
+            assertNotNull("auth user is null", authUserAndGroup);
+            assertEquals(allowedGroup, authUserAndGroup.authGroup);
+        } catch (Exception unexpected) {
+            log.error("unexpected exception", unexpected);
+            fail("unexpected exception: " + unexpected);
+        }
+    }
+
+    @Test
+    public void testServiceConfigKeysAreNotReservedPrefixes() {
+        GroupPersistenceImpl impl = new GroupPersistenceImpl();
+        for (String key : new String[] {GroupsConfig.RESOURCE_ID, "org.opencadc.gms.privilegedX500Principals",
+            "org.opencadc.gms.privilegedHttpPrincipals"}) {
+            assertNull("config key used as reserved prefix: " + key, impl.getAuthUserAndGroup(key + "-group"));
+        }
+    }
+
+    @Test
+    public void testPrefixesAreCaseInsensitive() {
+        GroupPersistenceImpl impl = new GroupPersistenceImpl();
+        for (String name : new String[] {"allowed_user-123", "Allowed_User-123"}) {
+            GroupPersistenceImpl.AuthUserAndGroup auth = impl.getAuthUserAndGroup(name);
+            assertNotNull("reserved prefix: " + name, auth);
+            assertEquals(ALLOWED_USER_PREFIX, auth.prefix);
+        }
+
+        // longest prefix wins regardless of case
+        for (String name : new String[] {"overlap-sub-123", "OVERLAP-sub-123", "Overlap-Sub-123"}) {
+            GroupPersistenceImpl.AuthUserAndGroup auth = impl.getAuthUserAndGroup(name);
+            assertNotNull("reserved prefix: " + name, auth);
+            assertEquals("OVERLAP-SUB-", auth.prefix);
+            assertEquals(new HttpPrincipal("other-user"), auth.authUser);
+        }
+    }
+
+    @Test
+    public void testOverlappingPrefixesLongestWins() {
+        GroupPersistenceImpl impl = new GroupPersistenceImpl();
+
+        GroupPersistenceImpl.AuthUserAndGroup auth = impl.getAuthUserAndGroup("OVERLAP-123");
+        assertNotNull(auth);
+        assertEquals("OVERLAP-", auth.prefix);
+        assertEquals(allowedPrincipal, auth.authUser);
+
+        auth = impl.getAuthUserAndGroup("OVERLAP-SUB-123");
+        assertNotNull(auth);
+        assertEquals("OVERLAP-SUB-", auth.prefix);
+        assertEquals(new HttpPrincipal("other-user"), auth.authUser);
     }
 
     @Test

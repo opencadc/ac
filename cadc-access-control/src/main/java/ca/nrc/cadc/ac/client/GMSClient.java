@@ -651,6 +651,8 @@ public class GMSClient implements TransferListener, GroupClient {
 
         final InputStream is = new ByteArrayInputStream(new byte[0]);
         final HttpUpload httpUpload = new HttpUpload(is, addUserMemberURL);
+        // the service only reads the idType query parameter from form-encoded PUT requests
+        httpUpload.setContentType("application/x-www-form-urlencoded");
         httpUpload.run();
 
         final Throwable error = httpUpload.getThrowable();

@@ -43,8 +43,17 @@ The GMS service provides the following operations:
 - **Get group** - GET /groups/{groupID}
 - **Delete group** - DELETE /groups/{groupID}
 - **Modify group** - POST /groups/{groupID}
-- **Add/Remove user members** - POST/DELETE /groups/{groupID}/userMembers
-- **Add/Remove group members** - POST/DELETE /groups/{groupID}/groupMembers  (Is it required to distinguish between user and group members?)
+- **Add/Remove user member** - PUT/DELETE /groups/{groupID}/userMembers/{userID}?idType={idType}
+- **Add/Remove group member** - PUT/DELETE /groups/{groupID}/groupMembers/{memberGroupID}
+
+`idType` is one of `HTTP` (default, the username), `X500` (the distinguished name) or `CADC` (the numeric user ID
+in UUID form). The service only receives query parameters on a PUT
+when the request is sent with `Content-Type: application/x-www-form-urlencoded`. With any other content type,
+`idType` is ignored and `{userID}` is looked up as a username. Example:
+```
+curl -E cert.pem -X PUT -H "Content-Type: application/x-www-form-urlencoded" --data-binary "" \
+  "https://example.net/gms/groups/{groupID}/userMembers/{URL-encoded DN}?idType=X500"
+```
 
 ### Group Searching
 - **Search by role** - GET /search?id={userID}&idType={idType}&role={role}

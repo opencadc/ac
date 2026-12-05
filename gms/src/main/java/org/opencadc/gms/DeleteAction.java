@@ -76,9 +76,11 @@ import ca.nrc.cadc.ac.UserNotFoundException;
 import ca.nrc.cadc.ac.server.PluginFactory;
 import ca.nrc.cadc.ac.server.UserPersistence;
 import ca.nrc.cadc.auth.AuthenticationUtil;
+import ca.nrc.cadc.auth.IdentityManager;
 import java.security.Principal;
 import java.util.ArrayList;
 import java.util.List;
+import javax.security.auth.Subject;
 import org.apache.log4j.Logger;
 
 public class DeleteAction extends AbstractAction {
@@ -98,8 +100,11 @@ public class DeleteAction extends AbstractAction {
                 for (Group gr : targetGroup.getGroupMembers()) {
                     deletedMembers.add(gr.getID().getName());
                 }
+                IdentityManager im = AuthenticationUtil.getIdentityManager();
                 for (User usr : targetGroup.getUserMembers()) {
-                    deletedMembers.add(usr.getHttpPrincipal().getName());
+                    Subject toDeleteSubject = new Subject();
+                    toDeleteSubject.getPrincipals().addAll(usr.getIdentities());
+                    deletedMembers.add(im.toDisplayString(toDeleteSubject));
                 }
                 log.debug("Deleted " + getLogGroupInfo(targetGroup.getID().getName(), deletedMembers, null));
             }
@@ -126,7 +131,7 @@ public class DeleteAction extends AbstractAction {
 
     private void removeUserMember(Group group, String memberName, String userIDType) throws UserNotFoundException, GroupNotFoundException {
         log.debug("user member count: " + group.getUserMembers().size());
-        Principal userPrincipal = AuthenticationUtil.createPrincipal(memberName, userIDType);
+        Principal userPrincipal = createUserPrincipal(memberName, userIDType);
 
         User user = getUserPersistence().getAugmentedUser(userPrincipal, false);
         if (!group.getUserMembers().removeIf(u -> u.equals(user))) {

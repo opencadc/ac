@@ -82,7 +82,7 @@ public class GroupsConfig {
     private static final Logger log = Logger.getLogger(GroupsConfig.class);
 
     // config keys
-    private static final String GROUPS_KEY = "org.opencadc.gms";
+    static final String GROUPS_KEY = "org.opencadc.gms";
     static final String RESOURCE_ID = GROUPS_KEY + ".resourceID";
     private static final String READ_USERS = GROUPS_KEY + ".readUser";
 

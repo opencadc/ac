@@ -98,6 +98,13 @@ public class ModifyAction extends AbstractAction {
     protected void doGroupAction() throws IOException, GroupNotFoundException, UserNotFoundException, WriterException {
         Profiler profiler = new Profiler(ModifyAction.class);
         Group inputGroup = (Group) syncInput.getContent(GroupContentHandler.INLINE_CONTENT_TAG);
+        if (requestInput.groupName == null) {
+            throw new IllegalArgumentException("Group name not specified in modify request");
+        }
+        if (!requestInput.groupName.equals(inputGroup.getID().getName())) {
+            throw new IllegalArgumentException("Group name in path (" + requestInput.groupName
+                + ") does not match group in request body (" + inputGroup.getID().getName() + ")");
+        }
         for (Group gr : inputGroup.getGroupMembers()) {
             if (gr.getID().getName().equals(inputGroup.getID().getName())) {
                 throw new IllegalArgumentException("group cannot be a member of itself: " + gr.getID().getName());
@@ -146,7 +153,7 @@ public class ModifyAction extends AbstractAction {
 
         profiler.checkpoint("log GroupInfo");
         Group modifiedGroup = groupPersistence.modifyGroup(inputGroup);
-        log.debug("Modified " + getLogGroupInfo(modifiedGroup.getID().getName(), addedMembers, deletedMembers));
+        log.debug("Modified " + getLogGroupInfo(modifiedGroup.getID().getName(), deletedMembers, addedMembers));
 
         syncOutput.setHeader("Content-Type", "application/xml");
         syncOutput.setCode(200);

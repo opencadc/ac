@@ -113,6 +113,7 @@ public class ConfigUsers {
     private String registeredUsername;
 
     private Subject augmentedOwnerSubject;
+    private Subject augmentedMemberSubject;
 
     private static final String ONWER_CERT_FILE = "ac-group-owner.pem";
     private static final String MEMBER_CERT_FILE = "ac-group-member.pem";
@@ -165,6 +166,13 @@ public class ConfigUsers {
 
     public Subject getMemberSubject() {
         return SSLUtil.createSubject(FileUtil.getFileFromResource(MEMBER_CERT_FILE, ConfigUsers.class));
+    }
+
+    public Subject getAugmentedMemberSubject() {
+        if (augmentedMemberSubject == null) {
+            augmentedMemberSubject = getAugmentedSubject(MEMBER_CERT_FILE);
+        }
+        return augmentedMemberSubject;
     }
 
     public String getRegisteredUsername() {

@@ -74,6 +74,7 @@ import ca.nrc.cadc.rest.InlineContentHandler;
 import ca.nrc.cadc.rest.RestAction;
 import java.io.PrintWriter;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -107,7 +108,12 @@ public class GetGroupMapAction extends RestAction {
         if (groupParams != null && !groupParams.isEmpty()) {
             groupNameSubset = new ArrayList<>(groupParams.size());
             for (String s : groupParams) {
-                GroupURI guri = new GroupURI(new URI(s));
+                GroupURI guri;
+                try {
+                    guri = new GroupURI(new URI(s));
+                } catch (URISyntaxException ex) {
+                    throw new IllegalArgumentException("invalid group URI: " + s, ex);
+                }
                 if (!guri.getServiceID().equals(gmsResourceID)) {
                     throw new IllegalArgumentException("invalid group (non-local): " + s);
                 }

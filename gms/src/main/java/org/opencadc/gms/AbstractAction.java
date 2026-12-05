@@ -153,6 +153,14 @@ public abstract class AbstractAction extends RestAction {
         }
     }
 
+    protected static Principal createUserPrincipal(String userID, String userIDType) {
+        Principal p = AuthenticationUtil.createPrincipal(userID, userIDType);
+        if (p == null) {
+            throw new IllegalArgumentException("unsupported idType: " + userIDType);
+        }
+        return p;
+    }
+
     static class RequestInput {
         String groupName;
         String memberName;
