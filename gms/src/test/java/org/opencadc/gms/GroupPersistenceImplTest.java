@@ -70,10 +70,13 @@
 package org.opencadc.gms;
 
 import ca.nrc.cadc.ac.Group;
+import ca.nrc.cadc.ac.GroupAlreadyExistsException;
 import ca.nrc.cadc.ac.GroupNotFoundException;
 import ca.nrc.cadc.ac.UserNotFoundException;
+import ca.nrc.cadc.ac.server.IdentityManagerImpl;
 import ca.nrc.cadc.ac.server.ldap.ConnectionPools;
 import ca.nrc.cadc.ac.server.ldap.LdapPersistence;
+import ca.nrc.cadc.auth.AuthenticationUtil;
 import ca.nrc.cadc.auth.HttpPrincipal;
 import ca.nrc.cadc.net.TransientException;
 import ca.nrc.cadc.reg.Standards;
@@ -82,6 +85,7 @@ import ca.nrc.cadc.util.Log4jInit;
 import ca.nrc.cadc.util.PropertiesReader;
 import java.net.URI;
 import java.security.AccessControlException;
+import java.security.PrivilegedActionException;
 import java.security.PrivilegedExceptionAction;
 import java.util.HashMap;
 import javax.naming.Context;
@@ -94,8 +98,10 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
@@ -289,8 +295,7 @@ public class GroupPersistenceImplTest {
     @Test
     public void testServiceConfigKeysAreNotReservedPrefixes() {
         GroupPersistenceImpl impl = new GroupPersistenceImpl();
-        for (String key : new String[] {GroupsConfig.RESOURCE_ID, "org.opencadc.gms.privilegedX500Principals",
-            "org.opencadc.gms.privilegedHttpPrincipals"}) {
+        for (String key : new String[] {GroupsConfig.RESOURCE_ID, GroupsConfig.READ_USERS}) {
             assertNull("config key used as reserved prefix: " + key, impl.getAuthUserAndGroup(key + "-group"));
         }
     }
@@ -362,6 +367,92 @@ public class GroupPersistenceImplTest {
         } catch (Exception unexpected) {
             log.error("unexpected exception", unexpected);
             fail("unexpected exception: " + unexpected);
+        }
+    }
+
+    @Test
+    public void testAddGroupWithReservedPrefix() throws Exception {
+        ReservedPrefixPersistence impl = new ReservedPrefixPersistence();
+
+        // the configured user owns the group, whoever creates it
+        Group added = Subject.doAs(allowedSubject, (PrivilegedExceptionAction<Group>) () ->
+            impl.addGroup(new Group(new GroupURI(gmsServiceURI + "?" + ALLOWED_USER_PREFIX + "123"))));
+        assertEquals(allowedPrincipal, added.getOwner().getHttpPrincipal());
+        assertTrue("admin groups", added.getGroupAdmins().isEmpty());
+        assertTrue("added as the configured user", impl.addedBy.getPrincipals().contains(allowedPrincipal));
+
+        // a member of the configured group creates it: also administered by the configured group
+        Group added2 = Subject.doAs(deniedSubject, (PrivilegedExceptionAction<Group>) () ->
+            impl.addGroup(new Group(new GroupURI(gmsServiceURI + "?" + ALLOWED_GROUP_PREFIX + "123"))));
+        assertEquals(allowedPrincipal, added2.getOwner().getHttpPrincipal());
+        assertEquals("admin groups", 1, added2.getGroupAdmins().size());
+        assertTrue("admin group", added2.getGroupAdmins().contains(allowedGroup));
+        assertTrue("added as the configured user", impl.addedBy.getPrincipals().contains(allowedPrincipal));
+        assertFalse("added as the caller", impl.addedBy.getPrincipals().contains(new HttpPrincipal("denied-user")));
+    }
+
+    @Test
+    public void testAddGroupWithReservedPrefixErrors() throws Exception {
+        ReservedPrefixPersistence impl = new ReservedPrefixPersistence();
+        Group group = new Group(new GroupURI(gmsServiceURI + "?" + ALLOWED_USER_PREFIX + "123"));
+
+        Exception[] errors = new Exception[] {
+            new GroupAlreadyExistsException("exists"),
+            new UserNotFoundException("no user"),
+            new GroupNotFoundException("no group"),
+            new TransientException("try later"),
+            new AccessControlException("denied")
+        };
+        for (Exception error : errors) {
+            impl.error = error;
+            try {
+                Subject.doAs(allowedSubject, (PrivilegedExceptionAction<Group>) () -> impl.addGroup(group));
+                fail("expected " + error.getClass().getSimpleName());
+            } catch (PrivilegedActionException e) {
+                assertEquals(error.getClass(), e.getException().getClass());
+                assertEquals(error.getMessage(), e.getException().getMessage());
+            } catch (RuntimeException e) {
+                // TransientException and AccessControlException are not wrapped by Subject.doAs
+                assertEquals(error, e);
+            }
+        }
+    }
+
+    // reserved group name prefix rules without LDAP: the caller is a member of any group
+    private static class ReservedPrefixPersistence extends GroupPersistenceImpl {
+        Subject addedBy;
+        Exception error;
+
+        @Override
+        IdentityManagerImpl getIdentityManager() {
+            return new IdentityManagerImpl() {
+                @Override
+                public void augmentSubject(Subject subject) {
+                }
+            };
+        }
+
+        @Override
+        boolean isMember(String groupID) {
+            return true;
+        }
+
+        @Override
+        Group superAddGroup(Group group)
+            throws GroupAlreadyExistsException, TransientException, UserNotFoundException, GroupNotFoundException {
+            addedBy = AuthenticationUtil.getCurrentSubject();
+            if (error instanceof GroupAlreadyExistsException) {
+                throw (GroupAlreadyExistsException) error;
+            } else if (error instanceof UserNotFoundException) {
+                throw (UserNotFoundException) error;
+            } else if (error instanceof GroupNotFoundException) {
+                throw (GroupNotFoundException) error;
+            } else if (error instanceof TransientException) {
+                throw (TransientException) error;
+            } else if (error instanceof RuntimeException) {
+                throw (RuntimeException) error;
+            }
+            return group;
         }
     }
 }

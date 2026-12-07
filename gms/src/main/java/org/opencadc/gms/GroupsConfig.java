@@ -84,7 +84,7 @@ public class GroupsConfig {
     // config keys
     static final String GROUPS_KEY = "org.opencadc.gms";
     static final String RESOURCE_ID = GROUPS_KEY + ".resourceID";
-    private static final String READ_USERS = GROUPS_KEY + ".readUser";
+    static final String READ_USERS = GROUPS_KEY + ".readUser";
 
     private final MultiValuedProperties configProperties;
     private final List<Subject> readUsers = new ArrayList<>();

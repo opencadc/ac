@@ -69,6 +69,7 @@
 
 package org.opencadc.gms;
 
+import ca.nrc.cadc.ac.Group;
 import ca.nrc.cadc.ac.UserNotFoundException;
 import ca.nrc.cadc.ac.server.GroupPersistence;
 import ca.nrc.cadc.ac.server.PluginFactory;
@@ -153,6 +154,14 @@ public abstract class AbstractAction extends RestAction {
         }
     }
 
+    protected Group getInputGroup() {
+        Group group = (Group) syncInput.getContent(GroupContentHandler.INLINE_CONTENT_TAG);
+        if (group == null) {
+            throw new IllegalArgumentException("Group not specified in request body");
+        }
+        return group;
+    }
+
     protected static Principal createUserPrincipal(String userID, String userIDType) {
         Principal p = AuthenticationUtil.createPrincipal(userID, userIDType);
         if (p == null) {
@@ -191,6 +200,8 @@ public abstract class AbstractAction extends RestAction {
                         if (requestInput.userIDType == null) {
                             requestInput.userIDType = IdentityType.USERNAME.getValue(); //default (for now)
                         }
+                    } else if (!segments[1].equalsIgnoreCase("groupMembers")) {
+                        throw new IllegalArgumentException("Invalid path: " + path);
                     }
                     break;
                 }

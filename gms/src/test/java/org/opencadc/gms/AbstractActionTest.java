@@ -69,12 +69,21 @@
 
 package org.opencadc.gms;
 
+import ca.nrc.cadc.ac.Group;
+import ca.nrc.cadc.ac.UserNotFoundException;
 import ca.nrc.cadc.auth.HttpPrincipal;
 import ca.nrc.cadc.auth.IdentityType;
 import ca.nrc.cadc.auth.NumericPrincipal;
+import ca.nrc.cadc.net.ResourceNotFoundException;
 import ca.nrc.cadc.rest.SyncInput;
 import ca.nrc.cadc.util.Log4jInit;
+import ca.nrc.cadc.util.PropertiesReader;
+import java.net.URI;
+import java.security.Principal;
+import java.security.PrivilegedExceptionAction;
+import java.util.Arrays;
 import java.util.UUID;
+import javax.security.auth.Subject;
 import javax.security.auth.x500.X500Principal;
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
@@ -82,6 +91,8 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -93,6 +104,7 @@ public class AbstractActionTest {
     @BeforeClass
     public static void beforeClass() throws Exception {
         Log4jInit.setLevel("org.opencadc.gms", Level.INFO);
+        System.setProperty(PropertiesReader.CONFIG_DIR_SYSTEM_PROPERTY, GroupsConfigTest.TEST_CONFIG_DIR);
     }
 
     @Before
@@ -171,5 +183,97 @@ public class AbstractActionTest {
         });
 
         abstractAction.setRequestInput();
+    }
+
+    @Test
+    public void testSetRequestInputInvalidMemberPath() {
+        for (String path : new String[] {"/groupName/userMembers", "/groupName/foo/memberName",
+            "/groupName/members/memberName", "/groupName/userAdmins/memberName"}) {
+            try {
+                checkPath(path, null, null, null);
+                fail("expected IllegalArgumentException for path " + path);
+            } catch (IllegalArgumentException expected) {
+                assertTrue(expected.getMessage().contains(path));
+            }
+        }
+    }
+
+    @Test
+    public void testSetRequestInputNoMember() {
+        checkPath("/groupName", "groupName", null, null);
+    }
+
+    @Test
+    public void testReadSubject() throws Exception {
+        GroupsConfig config = new GroupsConfig();
+
+        X500Principal reader = new X500Principal("CN=reader,OU=cadc,O=hia,C=ca");
+        assertEquals(reader, readSubject(config, reader).getPrincipals(X500Principal.class).iterator().next());
+        assertNotNull("case insensitive", readSubject(config, new X500Principal("cn=Reader,ou=CADC,o=hia,c=ca")));
+
+        X500Principal otherReader = new X500Principal("CN=other reader,OU=cadc,O=hia,C=ca");
+        assertEquals(otherReader,
+            readSubject(config, otherReader).getPrincipals(X500Principal.class).iterator().next());
+
+        // a reader identified by an extra principal
+        assertNotNull(readSubject(config, new HttpPrincipal("someone"), reader));
+
+        assertNull("other x500", readSubject(config, new X500Principal("CN=not a reader,OU=cadc,O=hia,C=ca")));
+        assertNull("http only", readSubject(config, new HttpPrincipal("reader")));
+        assertNull("anonymous", readSubject(config));
+    }
+
+    private Subject readSubject(GroupsConfig config, Principal... principals) throws Exception {
+        Subject caller = new Subject();
+        caller.getPrincipals().addAll(Arrays.asList(principals));
+        abstractAction.readSubject = null;
+        Subject.doAs(caller, (PrivilegedExceptionAction<Object>) () -> {
+            abstractAction.setReadSubject(config);
+            return null;
+        });
+        return abstractAction.readSubject;
+    }
+
+    @Test
+    public void testUserNotFoundIsResourceNotFound() throws Exception {
+        AbstractAction action = new AbstractAction() {
+            @Override
+            protected void doGroupAction() throws Exception {
+                throw new UserNotFoundException("no such user");
+            }
+        };
+        try {
+            action.doAction();
+            fail("expected ResourceNotFoundException");
+        } catch (ResourceNotFoundException expected) {
+            assertEquals("no such user", expected.getMessage());
+            assertTrue(expected.getCause() instanceof UserNotFoundException);
+        }
+    }
+
+    @Test
+    public void testGetInputGroup() throws Exception {
+        Group group = new Group(new GroupURI(URI.create("ivo://opencadc.ca/gms"), "groupName"));
+        abstractAction.setSyncInput(new SyncInput() {
+            @Override
+            public Object getContent(String name) {
+                return GroupContentHandler.INLINE_CONTENT_TAG.equals(name) ? group : null;
+            }
+        });
+        assertEquals(group, abstractAction.getInputGroup());
+
+        // GroupContentHandler stores an empty body under the error tag
+        abstractAction.setSyncInput(new SyncInput() {
+            @Override
+            public Object getContent(String name) {
+                return GroupContentHandler.INLINE_ERROR_TAG.equals(name) ? "No inline content" : null;
+            }
+        });
+        try {
+            abstractAction.getInputGroup();
+            fail("expected IllegalArgumentException for missing group");
+        } catch (IllegalArgumentException expected) {
+            log.debug("caught expected: " + expected);
+        }
     }
 }

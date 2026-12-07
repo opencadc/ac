@@ -29,6 +29,10 @@ See <a href="https://github.com/opencadc/reg/tree/master/cadc-registry">cadc-reg
 
 See <a href="https://github.com/opencadc/ac/tree/master/cadc-access-control-server">cadc-access-control-server</a>.
 
+### RsaSignaturePub.key
+
+The public key of the user service that signs SSO tokens. Bearer tokens are validated with it, so it must be the key matching that service's `RsaSignaturePriv.key`.
+
 ### gms.properties
 TBD. At minimum, the following properties are required:
 - Corresponding user service base URL and the name of the user identity attribute.

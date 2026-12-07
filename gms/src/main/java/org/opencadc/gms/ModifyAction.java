@@ -97,7 +97,7 @@ public class ModifyAction extends AbstractAction {
     @Override
     protected void doGroupAction() throws IOException, GroupNotFoundException, UserNotFoundException, WriterException {
         Profiler profiler = new Profiler(ModifyAction.class);
-        Group inputGroup = (Group) syncInput.getContent(GroupContentHandler.INLINE_CONTENT_TAG);
+        Group inputGroup = getInputGroup();
         if (requestInput.groupName == null) {
             throw new IllegalArgumentException("Group name not specified in modify request");
         }
