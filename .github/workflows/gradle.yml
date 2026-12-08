@@ -12,7 +12,7 @@ jobs:
 
     runs-on: ubuntu-latest
 
-   steps:
+    steps:
     - uses: opencadc/.github/.github/actions/setup-gradle-env@main
       with:
         java-version: 11
