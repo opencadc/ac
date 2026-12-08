@@ -119,6 +119,18 @@ public class LdapGroupPersistence extends LdapPersistence implements GroupPersis
     public void destroy() {
     }
 
+    @Override
+    public void checkAvailability() throws TransientException {
+        LdapConnections conns = new LdapConnections(this);
+        try {
+            LdapUserDAO userDAO = new LdapUserDAO(conns);
+            LdapGroupDAO groupDAO = new LdapGroupDAO(conns, userDAO);
+            groupDAO.checkAvailability();
+        } finally {
+            conns.releaseConnections();
+        }
+    }
+
     public Collection<PosixGroup> getGroupNames()
             throws TransientException, AccessControlException {
         return getGroupNames(null, null);

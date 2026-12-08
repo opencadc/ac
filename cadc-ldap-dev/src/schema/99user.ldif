@@ -6,7 +6,6 @@ cn: schema
 aci: (target="ldap:///cn=schema")(targetattr !="aci")(version 3.0;acl "anonymous, no acis"; allow (read, search, compare) userdn = "ldap:///anyone";)
 aci: (targetattr="*")(version 3.0; acl "Configuration Administrators Group"; allow (all) groupdn="ldap:///cn=Configuration Administrators,ou=Groups,ou=TopologyManagement,o=NetscapeRoot";)
 aci: (targetattr="*")(version 3.0; acl "Configuration Administrator"; allow (all) userdn="ldap:///uid=admin,ou=Administrators,ou=TopologyManagement,o=NetscapeRoot";)
-aci: (targetattr = "*")(version 3.0; acl "SIE Group"; allow (all) groupdn = "ldap:///cn=slapd-devldap,cn=389 Directory Server,cn=Server Group,cn=proc5-03.cadc.dao.nrc.ca,ou=cadc.dao.nrc.ca,o=NetscapeRoot";)
 modifiersname: cn=server,cn=plugins,cn=config
 modifytimestamp: 20220316191544Z
 objectclasses: ( 2.5.6.0 NAME 'top' ABSTRACT MUST objectClass X-ORIGIN ( 'RFC 4512' 'user defined' ) )

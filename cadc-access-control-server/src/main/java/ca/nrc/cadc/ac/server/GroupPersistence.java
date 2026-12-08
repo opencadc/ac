@@ -87,6 +87,15 @@ public interface GroupPersistence {
     void destroy();
 
     /**
+     * Check that the backend is reachable and initialized. Does not require an
+     * authenticated caller.
+     *
+     * @throws IllegalStateException If the backend is not initialized.
+     * @throws TransientException    If the backend is not available.
+     */
+    void checkAvailability() throws TransientException;
+
+    /**
      * Get all group names.
      *
      * @return A collection of strings.

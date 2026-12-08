@@ -80,6 +80,7 @@ import com.unboundid.ldap.sdk.DN;
 import com.unboundid.ldap.sdk.LDAPConnection;
 import com.unboundid.ldap.sdk.LDAPException;
 import com.unboundid.ldap.sdk.ResultCode;
+import com.unboundid.ldap.sdk.SearchRequest;
 
 
 public abstract class LdapDAO {
@@ -131,6 +132,25 @@ public abstract class LdapDAO {
     protected int genNextNumericId() {
         Random rand = new Random();
         return rand.nextInt(Integer.MAX_VALUE - 20000) + 20000;
+    }
+
+    /**
+     * Check that the entry with the given DN exists and is readable on the given connection.
+     *
+     * @param conn The connection to use.
+     * @param dn   DN of the entry.
+     * @throws IllegalStateException If the entry does not exist or is not readable.
+     * @throws TransientException    If an temporary, unexpected problem occurred.
+     */
+    protected void checkEntryExists(LDAPConnection conn, String dn) throws TransientException {
+        try {
+            if (conn.getEntry(dn, SearchRequest.NO_ATTRIBUTES) != null) {
+                return;
+            }
+        } catch (LDAPException e) {
+            checkLdapResult(e);
+        }
+        throw new IllegalStateException("not found or not readable: " + dn);
     }
 
     /**

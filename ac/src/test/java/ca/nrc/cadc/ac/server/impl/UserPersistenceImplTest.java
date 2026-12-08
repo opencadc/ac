@@ -3,7 +3,7 @@
 *******************  CANADIAN ASTRONOMY DATA CENTRE  *******************
 **************  CENTRE CANADIEN DE DONNÉES ASTRONOMIQUES  **************
 *
-*  (c) 2025.                            (c) 2025.
+*  (c) 2026.                            (c) 2026.
 *  Government of Canada                 Gouvernement du Canada
 *  National Research Council            Conseil national de recherches
 *  Ottawa, Canada, K1A 0R6              Ottawa, Canada, K1A 0R6
@@ -69,18 +69,19 @@
 
 package ca.nrc.cadc.ac.server.impl;
 
+import ca.nrc.cadc.ac.server.ldap.ConnectionPools;
+import ca.nrc.cadc.ac.server.ldap.LdapPersistence;
 import ca.nrc.cadc.auth.HttpPrincipal;
-import ca.nrc.cadc.util.FileUtil;
 import ca.nrc.cadc.util.Log4jInit;
-import ca.nrc.cadc.util.PropertiesReader;
-import java.io.File;
 import java.security.AccessControlException;
 import java.security.PrivilegedExceptionAction;
+import java.util.HashMap;
+import javax.naming.Context;
+import javax.naming.InitialContext;
 import javax.security.auth.Subject;
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import static org.junit.Assert.fail;
 
@@ -93,21 +94,17 @@ public class UserPersistenceImplTest
     {
         Log4jInit.setLevel("ca.nrc.cadc.ac", Level.INFO);
 
-        File conf = FileUtil.getFileFromResource(GroupPersistenceImpl.CONFIG_FILE, UserPersistenceImplTest.class);
-
-        String configPath = conf.getParent(); // build.xml copies it into same place
-        log.info("config path: " + configPath);
-        System.setProperty(PropertiesReader.class.getName() + ".dir", configPath);
+        // LdapPersistence uses the pools bound in JNDI instead of connecting to LDAP
+        System.setProperty(Context.INITIAL_CONTEXT_FACTORY, TestContextFactory.class.getName());
+        LdapPersistence.POOL_CHECK_INTERVAL_MILLESCONDS = -1;
+        new InitialContext().bind(ConnectionPools.class.getName(), new ConnectionPools(new HashMap<>(), null));
     }
 
     @Test
-    @Ignore
     public void testGetCurrentSubject()
     {
         try
         {
-            System.setProperty("java.naming.factory.initial", TestContextFactory.class.getName());
-
             final UserPersistenceImpl impl = new UserPersistenceImpl();
 
             try
@@ -136,6 +133,19 @@ public class UserPersistenceImplTest
             log.error("unexpected exception", unexpected);
             fail("unexpected exception: " + unexpected);
         }
+    }
+
+    // anonymous web requests run with an empty subject rather than none
+    @Test
+    public void testGetCurrentSubjectEmptySubject() throws Exception
+    {
+        final UserPersistenceImpl impl = new UserPersistenceImpl();
+        try
+        {
+            Subject.doAs(new Subject(), (PrivilegedExceptionAction<Object>) () -> impl.getCurrentSubject());
+            fail("anonymous (empty subject) call should throw AccessControlException");
+        }
+        catch (AccessControlException expected) {}
     }
 
 }

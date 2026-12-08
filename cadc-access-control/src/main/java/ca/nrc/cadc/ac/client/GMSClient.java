@@ -257,7 +257,7 @@ public class GMSClient implements TransferListener, GroupClient {
         }
 
         String roleString = role.getValue();
-        URL searchURL = lookupServiceURL(Standards.GMS_SEARCH_01);
+        URL searchURL = lookupServiceURL(Standards.GMS_SEARCH_10);
         URL getMembershipsURL = new URL(searchURL.toExternalForm()
                 + "?ROLE="
                 + NetUtil.encode(roleString));
@@ -651,6 +651,8 @@ public class GMSClient implements TransferListener, GroupClient {
 
         final InputStream is = new ByteArrayInputStream(new byte[0]);
         final HttpUpload httpUpload = new HttpUpload(is, addUserMemberURL);
+        // the service only reads the idType query parameter from form-encoded PUT requests
+        httpUpload.setContentType("application/x-www-form-urlencoded");
         httpUpload.run();
 
         final Throwable error = httpUpload.getThrowable();
@@ -830,7 +832,7 @@ public class GMSClient implements TransferListener, GroupClient {
         String searchGroupPath = "?ROLE=" + NetUtil.encode(roleString)
                 + "&GROUPID=" + NetUtil.encode(groupName);
 
-        URL searchURL = lookupServiceURL(Standards.GMS_SEARCH_01);
+        URL searchURL = lookupServiceURL(Standards.GMS_SEARCH_10);
         URL getMembershipURL = new URL(searchURL.toExternalForm() + searchGroupPath);
 
         log.debug("getMembership request to " + getMembershipURL.toString());

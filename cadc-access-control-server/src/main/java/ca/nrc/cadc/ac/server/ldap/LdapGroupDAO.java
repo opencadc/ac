@@ -214,6 +214,15 @@ public class LdapGroupDAO extends LdapDAO {
             // access the same server within this method
             LDAPConnection ldapRWConnection = getReadWriteConnection();
 
+            // names of deleted groups stay allocated: only the owner can reactivate them
+            SearchResultEntry existing = searchForGroup(group);
+            if (existing != null && existing.getAttributeValue(LDAP_NSACCOUNTLOCK) != null) {
+                String existingOwner = existing.getAttributeValue(LDAP_OWNER);
+                if (existingOwner == null || !ownerDN.equals(new DN(existingOwner))) {
+                    throw new GroupAlreadyExistsException("Group already exists " + group.getID());
+                }
+            }
+
             if (!reactivateGroup(group)) {
                 // add group to groups tree
                 LDAPResult result = addGroup(getGroupDN(group.getID().getName()),
@@ -320,7 +329,7 @@ public class LdapGroupDAO extends LdapDAO {
         DN groupDN = getGroupDN(group.getID().getName());
         SearchRequest searchRequest =
                 new SearchRequest(groupDN.toNormalizedString(), SearchScope.BASE,
-                        filter, new String[]{LDAP_NSACCOUNTLOCK});
+                        filter, new String[]{LDAP_NSACCOUNTLOCK, LDAP_OWNER});
 
         return getReadWriteConnection().searchForEntry(searchRequest);
 
@@ -407,6 +416,22 @@ public class LdapGroupDAO extends LdapDAO {
         }
     }
 
+
+    /**
+     * Check that the groups and admin groups trees exist. When the system is online,
+     * also check that the groups tree is readable through the read-write pool.
+     *
+     * @throws IllegalStateException If a tree does not exist or is not readable.
+     * @throws TransientException    If an temporary, unexpected problem occurred.
+     */
+    public void checkAvailability() throws TransientException {
+        LDAPConnection readOnlyConn = getReadOnlyConnection();
+        checkEntryExists(readOnlyConn, config.getGroupsDN());
+        checkEntryExists(readOnlyConn, config.getAdminGroupsDN());
+        if (LdapConfig.SystemState.ONLINE.equals(config.getSystemState())) {
+            checkEntryExists(getReadWriteConnection(), config.getGroupsDN());
+        }
+    }
 
     /**
      * Get all group names.

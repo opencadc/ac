@@ -89,6 +89,15 @@ public interface UserPersistence {
     void destroy();
 
     /**
+     * Check that the backend is reachable and initialized. Does not require an
+     * authenticated caller.
+     *
+     * @throws IllegalStateException If the backend is not initialized.
+     * @throws TransientException    If the backend is not available.
+     */
+    void checkAvailability() throws TransientException;
+
+    /**
      * Add the user to the users tree.
      *
      * @param user The user request to put into the users tree.

@@ -74,11 +74,15 @@ import ca.nrc.cadc.ac.User;
 import ca.nrc.cadc.ac.UserRequest;
 import ca.nrc.cadc.ac.WriterException;
 import ca.nrc.cadc.auth.AuthMethod;
+import ca.nrc.cadc.auth.AuthenticationUtil;
 import ca.nrc.cadc.auth.HttpPrincipal;
 import ca.nrc.cadc.net.FileContent;
+import ca.nrc.cadc.net.HttpDelete;
 import ca.nrc.cadc.net.HttpGet;
 import ca.nrc.cadc.net.HttpPost;
 import ca.nrc.cadc.net.HttpUpload;
+import ca.nrc.cadc.net.NetUtil;
+import com.unboundid.ldap.sdk.SearchResultEntry;
 import ca.nrc.cadc.reg.Standards;
 import ca.nrc.cadc.reg.client.RegistryClient;
 import ca.nrc.cadc.util.Log4jInit;
@@ -97,12 +101,13 @@ import javax.security.auth.Subject;
 import javax.security.auth.x500.X500Principal;
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
+import org.junit.Assume;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 public abstract class AbstractUserIntTest {
     private static final Logger log = Logger.getLogger(AbstractUserIntTest.class);
@@ -142,31 +147,60 @@ public abstract class AbstractUserIntTest {
 
     abstract String getContentType();
 
-    @Ignore("Cannot undo currently.")
+    // tests that create accounts only run when they can clean up: the ac API cannot delete user
+    // requests and the tests must not leave accounts behind on shared deployments
+    private static void assumeCleanup() {
+        Assume.assumeTrue("cleanup requires " + UsersInit.LDAP_URL_PROP, UsersInit.isEnabled());
+    }
+
     @Test
     public void putUserRequest() throws Exception {
-        HttpPrincipal httpPrincipal = new HttpPrincipal(createUsername());
+        assumeCleanup();
+
+        final String username = createUsername();
+        HttpPrincipal httpPrincipal = new HttpPrincipal(username);
         User user = new User();
         user.getIdentities().add(httpPrincipal);
         PersonalDetails pd = new PersonalDetails("test", "user");
-        pd.email = user.getHttpPrincipal().getName() + "@canada.ca";
+        pd.email = username + "@canada.ca";
         user.personalDetails = pd;
         UserRequest userRequest = new UserRequest(user, "12345678".toCharArray());
 
         String userString = writeUserRequest(userRequest);
         InputStream in = new ByteArrayInputStream(userString.getBytes(StandardCharsets.UTF_8));
 
-        HttpUpload httpUpload = new HttpUpload(in, new URL(userServiceUrl));
-        httpUpload.setRequestProperty("Accept", getContentType());
-        httpUpload.run();
+        try {
+            HttpUpload httpUpload = new HttpUpload(in, new URL(userReqServiceUrl));
+            httpUpload.setRequestProperty("Accept", getContentType());
+            httpUpload.run();
 
-        assertEquals("Wrong response code", 201, httpUpload.getResponseCode());
+            assertEquals("Wrong response code", 201, httpUpload.getResponseCode());
+
+            // pending account and its personal group, locked until the request is approved
+            boolean pending = false;
+            boolean lockedGroup = false;
+            for (SearchResultEntry e : UsersInit.findByName(username, "nsaccountlock")) {
+                String parent = e.getParentDNString();
+                if (UsersInit.USER_REQUESTS_DN.equalsIgnoreCase(parent)) {
+                    pending = true;
+                } else if (UsersInit.GROUPS_DN.equalsIgnoreCase(parent)) {
+                    lockedGroup = "true".equalsIgnoreCase(e.getAttributeValue("nsaccountlock"));
+                }
+            }
+            assertTrue("no user request for " + username, pending);
+            assertTrue("no locked personal group for " + username, lockedGroup);
+        } finally {
+            UsersInit.deleteUserRequest(username);
+        }
     }
 
-    @Ignore("Cannot undo currently.")
     @Test
     public void putUserRequestAlreadyExists() throws Exception {
-        HttpPrincipal httpPrincipal = new HttpPrincipal(ConfigUsers.getInstance().getPasswordAuthUser().getUserName());
+        assumeCleanup();
+
+        // username resolved by ac from the registered cert, so it exists on any deployment
+        final String username = ConfigUsers.getInstance().getRegisteredUsername();
+        HttpPrincipal httpPrincipal = new HttpPrincipal(username);
         User user = new User();
         user.getIdentities().add(httpPrincipal);
         user.personalDetails = new PersonalDetails("test", "user");
@@ -175,11 +209,16 @@ public abstract class AbstractUserIntTest {
         String userString = writeUserRequest(userRequest);
         InputStream in = new ByteArrayInputStream(userString.getBytes(StandardCharsets.UTF_8));
 
-        HttpUpload httpUpload = new HttpUpload(in, new URL(userServiceUrl));
-        httpUpload.setRequestProperty("Accept", getContentType());
-        httpUpload.run();
+        try {
+            HttpUpload httpUpload = new HttpUpload(in, new URL(userReqServiceUrl));
+            httpUpload.setRequestProperty("Accept", getContentType());
+            httpUpload.run();
 
-        assertEquals("Wrong response code", 409, httpUpload.getResponseCode());
+            assertEquals("Wrong response code", 409, httpUpload.getResponseCode());
+        } finally {
+            // only removes a request wrongly created by the test, not the existing user
+            UsersInit.deleteUserRequest(username);
+        }
     }
 
     @Test
@@ -250,9 +289,10 @@ public abstract class AbstractUserIntTest {
         });
     }
 
-    @Ignore("Cannot undo currently.")
     @Test
     public void putUser() throws Exception {
+        assumeCleanup();
+
         final String username = createUsername();
         X500Principal x500Principal = new X500Principal("cn=" + username + ",OU=cadc,O=hia,C=ca");
         final User user = new User();
@@ -260,18 +300,33 @@ public abstract class AbstractUserIntTest {
         user.personalDetails = new PersonalDetails("test", "user");
         user.personalDetails.email = username + "@canada.ca";
 
-        Subject.doAs(ConfigUsers.getInstance().getPrivSubject(), (PrivilegedExceptionAction<Object>) () -> {
-            String userString = writeUser(user);
-            InputStream in = new ByteArrayInputStream(userString.getBytes(StandardCharsets.UTF_8));
+        try {
+            Subject.doAs(ConfigUsers.getInstance().getPrivSubject(), (PrivilegedExceptionAction<Object>) () -> {
+                String userString = writeUser(user);
+                InputStream in = new ByteArrayInputStream(userString.getBytes(StandardCharsets.UTF_8));
 
-            HttpUpload httpUpload = new HttpUpload(in, new URL(userServiceUrl));
-            httpUpload.setRequestProperty("Accept", getContentType());
-            httpUpload.run();
+                HttpUpload httpUpload = new HttpUpload(in, new URL(userServiceUrl));
+                httpUpload.setRequestProperty("Accept", getContentType());
+                httpUpload.run();
+                assertEquals("Wrong response code", 201, httpUpload.getResponseCode());
 
-            assertEquals("Wrong response code", 201, httpUpload.getResponseCode());
+                // hard delete (privileged user only)
+                URL userURL = new URL(userServiceUrl + "/" + NetUtil.encode(x500Principal.getName())
+                        + "?idType=" + AuthenticationUtil.getPrincipalType(x500Principal));
+                HttpDelete delete = new HttpDelete(new URL(userURL + "&hard=true"), false);
+                delete.run();
+                assertEquals("Wrong delete response code", 200, delete.getResponseCode());
 
-            return null;
-        });
+                HttpGet get = new HttpGet(userURL, new ByteArrayOutputStream());
+                get.run();
+                assertEquals("user not deleted", 404, get.getResponseCode());
+
+                return null;
+            });
+        } finally {
+            // in case the hard delete above did not happen
+            UsersInit.deleteUserByX500(x500Principal.getName());
+        }
     }
 
     @Test

@@ -148,9 +148,9 @@ public class LoginIntTest {
     @Test
     public void testLoginHappyPath() throws Exception
     {
+        PasswordAuthentication pa = ConfigUsers.getInstance().getPasswordAuthUser();
         try
         {
-            PasswordAuthentication pa = ConfigUsers.getInstance().getPasswordAuthUser();
             HashMap<String, Object> params = new HashMap<>();
             params.put("username", pa.getUserName());
             params.put("password", pa.getPassword());
@@ -248,9 +248,9 @@ public class LoginIntTest {
     @Test
     public void testLoginMissingPassword()
     {
+        PasswordAuthentication pa = ConfigUsers.getInstance().getPasswordAuthUser();
         try
         {
-            PasswordAuthentication pa = ConfigUsers.getInstance().getPasswordAuthUser();
             HashMap<String, Object> params = new HashMap<>();
             params.put("username", pa.getUserName());
             params.put("password", "");
@@ -274,9 +274,9 @@ public class LoginIntTest {
     @Test
     public void testLoginInvalidPassword()
     {
+        PasswordAuthentication pa = ConfigUsers.getInstance().getPasswordAuthUser();
         try
         {
-            PasswordAuthentication pa = ConfigUsers.getInstance().getPasswordAuthUser();
             HashMap<String, Object> params = new HashMap<>();
             params.put("username", pa.getUserName());
             params.put("password", "badpasswd");
@@ -297,6 +297,7 @@ public class LoginIntTest {
 
     @Test
     public void testLoginCookie() throws Exception {
+        final PasswordAuthentication pa = ConfigUsers.getInstance().getPasswordAuthUser();
 
         String currentAuthenticatorClass = System.getProperty(IdentityManager.class.getName());
         System.setProperty(IdentityManager.class.getName(), TestIdentityManagerImpl.class.getName());
@@ -317,7 +318,6 @@ public class LoginIntTest {
                 }
 
                 protected void getCookieTokens() {
-                    PasswordAuthentication pa = ConfigUsers.getInstance().getPasswordAuthUser();
                     Map<String,Object> callparams = new TreeMap<String,Object>();
                     callparams = new HashMap<String, Object>();
                     callparams.put("username", pa.getUserName());
