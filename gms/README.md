@@ -34,8 +34,18 @@ See <a href="https://github.com/opencadc/ac/tree/master/cadc-access-control-serv
 The public key of the user service that signs SSO tokens. Bearer tokens are validated with it, so it must be the key matching that service's `RsaSignaturePriv.key`.
 
 ### gms.properties
-TBD. At minimum, the following properties are required:
-- Corresponding user service base URL and the name of the user identity attribute.
+Service settings use the `org.opencadc.gms` prefix. Any other key is a reserved group-name prefix. The longest matching prefix wins, and the match is case-insensitive.
+
+- `org.opencadc.gms.resourceID` — required IVOA resource identifier of this service.
+- `org.opencadc.gms.readUser` — optional, repeatable X.500 distinguished name. These callers can read any group.
+
+A reserved prefix value is one of:
+
+- empty — the prefix is reserved and nobody can create a group with that name
+- `<username>` — that user can create groups with the prefix
+- `<username> <groupURI>` — that user, or a member of the group, can create groups with the prefix; the group is also a group administrator
+
+A value with any further tokens is a configuration error and is rejected when the prefix is read. For example, `PROJ- = cadcops ivo://opencadc.org/gms?proj-admins extra` fails. It is not read as a username plus a group URI.
 
 ## API Overview
 

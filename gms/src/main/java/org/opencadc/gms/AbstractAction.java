@@ -129,8 +129,30 @@ public abstract class AbstractAction extends RestAction {
 
     protected String getLogGroupInfo(String groupID, List<String> deletedMembers, List<String> addedMembers) {
         return (groupID
-                + ": deleted members [" + (deletedMembers != null ? String.join(", ", deletedMembers) : "")
-                + "], added members [" + (addedMembers != null ? String.join(", ", addedMembers) : "") + "]");
+                + ": deleted members [" + joinMembers(deletedMembers)
+                + "], added members [" + joinMembers(addedMembers) + "]");
+    }
+
+    // IdentityManager.toDisplayString returns null when a member has no displayable
+    // identity. String.join rejects null elements, which would fail the request after
+    // the membership change had already been saved.
+    private static String joinMembers(List<String> members) {
+        if (members == null || members.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        boolean first = true;
+        for (String member : members) {
+            if (member == null) {
+                continue;
+            }
+            if (!first) {
+                sb.append(", ");
+            }
+            sb.append(member);
+            first = false;
+        }
+        return sb.toString();
     }
 
     protected void setReadSubject(GroupsConfig config) {

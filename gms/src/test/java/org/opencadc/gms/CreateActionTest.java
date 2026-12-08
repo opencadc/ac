@@ -67,10 +67,21 @@
 
 package org.opencadc.gms;
 
+import ca.nrc.cadc.ac.Group;
+import ca.nrc.cadc.ac.GroupAlreadyExistsException;
+import ca.nrc.cadc.ac.MemberAlreadyExistsException;
+import ca.nrc.cadc.ac.User;
+import ca.nrc.cadc.auth.PosixPrincipal;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.opencadc.gms.ActionTestUtil.GMS;
 import static org.opencadc.gms.ActionTestUtil.assertBadRequest;
 import static org.opencadc.gms.ActionTestUtil.group;
+import static org.opencadc.gms.ActionTestUtil.httpUser;
+import static org.opencadc.gms.ActionTestUtil.output;
 
 /**
  * PUT /groups and PUT /groups/{name}/... requests rejected before any persistence call.
@@ -92,5 +103,112 @@ public class CreateActionTest {
     @Test
     public void testAddMemberWithoutMemberName() throws Exception {
         assertBadRequest(action, "/groupName", null, "Member name not specified");
+    }
+
+    @Test
+    public void testCreateGroupWritesPersistenceResult() throws Exception {
+        ActionTestUtil.MemoryGroups store = new ActionTestUtil.MemoryGroups();
+        Group returned = group("team");
+        returned.description = "from persistence";
+        store.addResult = returned;
+        action.groupPersistence = store;
+        ActionTestUtil.CapturingOutput out = output(action);
+
+        ActionTestUtil.setRequest(action, null, group("team"));
+        action.doGroupAction();
+
+        assertEquals(1, store.added.size());
+        assertEquals("team", store.added.get(0).getID().getName());
+        assertEquals(200, out.code);
+        assertEquals("application/xml", out.headers.get("Content-Type"));
+        assertTrue(out.text().contains("from persistence"));
+    }
+
+    @Test
+    public void testCreateGroupRejectsMemberWithNoRecognizedPrincipal() throws Exception {
+        ActionTestUtil.MemoryGroups store = new ActionTestUtil.MemoryGroups();
+        action.groupPersistence = store;
+        User member = new User();
+        member.getIdentities().add(new PosixPrincipal(1000));
+        Group body = group("team");
+        body.getUserMembers().add(member);
+        ActionTestUtil.setRequest(action, null, body);
+
+        try {
+            action.doGroupAction();
+            fail("expected IllegalArgumentException");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("no recognized principal"));
+        }
+        assertTrue("group must not be saved", store.added.isEmpty());
+    }
+
+    @Test
+    public void testAddGroupMember() throws Exception {
+        ActionTestUtil.MemoryGroups store = stored("team");
+        action.resourceID = GMS;
+        ActionTestUtil.setRequest(action, "/team/groupMembers/child", null);
+        action.doGroupAction();
+
+        assertEquals(1, store.modified.size());
+        assertTrue(store.modified.get(0).getGroupMembers().contains(group("child")));
+    }
+
+    @Test
+    public void testAddGroupToItself() throws Exception {
+        stored("team");
+        action.resourceID = GMS;
+        ActionTestUtil.setRequest(action, "/team/groupMembers/team", null);
+        try {
+            action.doGroupAction();
+            fail("expected IllegalArgumentException");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("member of itself"));
+        }
+    }
+
+    @Test
+    public void testAddGroupMemberTwice() throws Exception {
+        ActionTestUtil.MemoryGroups store = stored("team");
+        store.groups.get("team").getGroupMembers().add(group("child"));
+        action.resourceID = GMS;
+        ActionTestUtil.setRequest(action, "/team/groupMembers/child", null);
+        try {
+            action.doGroupAction();
+            fail("expected GroupAlreadyExistsException");
+        } catch (GroupAlreadyExistsException expected) {
+            assertTrue(expected.getMessage().contains("child"));
+        }
+        assertTrue(store.modified.isEmpty());
+    }
+
+    @Test
+    public void testAddUserMember() throws Exception {
+        ActionTestUtil.MemoryGroups store = stored("team");
+        ActionTestUtil.setRequest(action, "/team/userMembers/carol", null);
+        action.doGroupAction();
+
+        assertEquals(1, store.modified.size());
+        assertTrue(store.modified.get(0).getUserMembers().contains(httpUser("carol")));
+    }
+
+    @Test
+    public void testAddUserMemberTwice() throws Exception {
+        ActionTestUtil.MemoryGroups store = stored("team");
+        store.groups.get("team").getUserMembers().add(httpUser("carol"));
+        ActionTestUtil.setRequest(action, "/team/userMembers/carol", null);
+        try {
+            action.doGroupAction();
+            fail("expected MemberAlreadyExistsException");
+        } catch (MemberAlreadyExistsException expected) {
+            assertTrue(store.modified.isEmpty());
+        }
+    }
+
+    private ActionTestUtil.MemoryGroups stored(String name) {
+        ActionTestUtil.MemoryGroups store = new ActionTestUtil.MemoryGroups();
+        store.put(group(name));
+        action.groupPersistence = store;
+        return store;
     }
 }

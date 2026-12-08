@@ -70,8 +70,13 @@ package org.opencadc.gms;
 import ca.nrc.cadc.ac.Group;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.opencadc.gms.ActionTestUtil.assertBadRequest;
 import static org.opencadc.gms.ActionTestUtil.group;
+import static org.opencadc.gms.ActionTestUtil.httpUser;
+import static org.opencadc.gms.ActionTestUtil.output;
 
 /**
  * POST /groups/{name} requests rejected before any persistence call.
@@ -101,5 +106,39 @@ public class ModifyActionTest {
         body.getGroupMembers().add(group("otherGroup"));
         body.getGroupMembers().add(group("groupName"));
         assertBadRequest(action, "/groupName", body, "member of itself");
+    }
+
+    @Test
+    public void testModifyMembership() throws Exception {
+        Group current = group("team");
+        current.getUserMembers().add(httpUser("alice"));
+        current.getUserMembers().add(httpUser("bob"));
+        current.getGroupMembers().add(group("keepers"));
+
+        Group body = group("team");
+        body.description = "updated";
+        body.getUserMembers().add(httpUser("bob"));
+        body.getUserMembers().add(httpUser("carol"));
+        body.getGroupMembers().add(group("scouts"));
+
+        ActionTestUtil.MemoryGroups store = new ActionTestUtil.MemoryGroups();
+        store.put(current);
+        Group returned = group("team");
+        returned.description = "saved";
+        store.modifyResult = returned;
+        action.groupPersistence = store;
+        ActionTestUtil.CapturingOutput out = output(action);
+
+        ActionTestUtil.setRequest(action, "/team", body);
+        action.doGroupAction();
+
+        assertEquals(1, store.modified.size());
+        assertTrue(store.modified.get(0).getUserMembers().contains(httpUser("carol")));
+        assertFalse(store.modified.get(0).getUserMembers().contains(httpUser("alice")));
+        assertTrue(store.modified.get(0).getGroupMembers().contains(group("scouts")));
+        assertFalse(store.modified.get(0).getGroupMembers().contains(group("keepers")));
+        assertEquals(200, out.code);
+        assertEquals("application/xml", out.headers.get("Content-Type"));
+        assertTrue(out.text().contains("saved"));
     }
 }

@@ -82,6 +82,7 @@ import java.net.URI;
 import java.security.Principal;
 import java.security.PrivilegedExceptionAction;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.UUID;
 import javax.security.auth.Subject;
 import javax.security.auth.x500.X500Principal;
@@ -249,6 +250,17 @@ public class AbstractActionTest {
             assertEquals("no such user", expected.getMessage());
             assertTrue(expected.getCause() instanceof UserNotFoundException);
         }
+    }
+
+    @Test
+    public void testGetLogGroupInfo() {
+        assertEquals("g: deleted members [], added members []",
+            abstractAction.getLogGroupInfo("g", null, null));
+        assertEquals("g: deleted members [a], added members [b, c]",
+            abstractAction.getLogGroupInfo("g", Collections.singletonList("a"), Arrays.asList("b", "c")));
+        // a member with no displayable identity contributes a null name and must not fail the log line
+        assertEquals("g: deleted members [a], added members []",
+            abstractAction.getLogGroupInfo("g", Arrays.asList("a", null), Collections.singletonList(null)));
     }
 
     @Test

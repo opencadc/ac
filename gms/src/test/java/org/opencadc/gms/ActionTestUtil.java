@@ -68,8 +68,29 @@
 package org.opencadc.gms;
 
 import ca.nrc.cadc.ac.Group;
+import ca.nrc.cadc.ac.GroupAlreadyExistsException;
+import ca.nrc.cadc.ac.GroupNotFoundException;
+import ca.nrc.cadc.ac.Role;
+import ca.nrc.cadc.ac.User;
+import ca.nrc.cadc.ac.UserNotFoundException;
+import ca.nrc.cadc.ac.server.GroupPersistence;
+import ca.nrc.cadc.auth.HttpPrincipal;
+import ca.nrc.cadc.net.TransientException;
 import ca.nrc.cadc.rest.SyncInput;
+import ca.nrc.cadc.rest.SyncOutput;
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.AccessControlException;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import org.opencadc.auth.PosixGroup;
 
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -118,6 +139,131 @@ class ActionTestUtil {
         } catch (IllegalArgumentException expected) {
             assertTrue("unexpected message: " + expected.getMessage(),
                 expected.getMessage().contains(expectedMessage));
+        }
+    }
+
+    static User httpUser(String name) {
+        User user = new User();
+        user.getIdentities().add(new HttpPrincipal(name));
+        return user;
+    }
+
+    static CapturingOutput output(AbstractAction action) {
+        CapturingOutput out = new CapturingOutput();
+        action.setSyncOutput(out);
+        return out;
+    }
+
+    /**
+     * Records status, headers, and body without a servlet response.
+     */
+    static final class CapturingOutput extends SyncOutput {
+        int code = -1;
+        final Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        final ByteArrayOutputStream body = new ByteArrayOutputStream();
+
+        @Override
+        public void setCode(int code) {
+            this.code = code;
+        }
+
+        @Override
+        public void setHeader(String key, Object value) {
+            headers.put(key, value == null ? null : value.toString());
+        }
+
+        @Override
+        public OutputStream getOutputStream() {
+            return body;
+        }
+
+        String text() {
+            return new String(body.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    /**
+     * In-memory groups so action tests can run without LDAP.
+     */
+    static final class MemoryGroups implements GroupPersistence {
+        final Map<String, Group> groups = new LinkedHashMap<>();
+        final List<String> deleted = new ArrayList<>();
+        final List<Group> modified = new ArrayList<>();
+        final List<Group> added = new ArrayList<>();
+        boolean permissionCheck;
+        Collection<PosixGroup> names = new ArrayList<>();
+        Group addResult;
+        Group modifyResult;
+
+        void put(Group group) {
+            groups.put(group.getID().getName(), group);
+        }
+
+        @Override
+        public void destroy() {
+        }
+
+        @Override
+        public void checkAvailability() {
+        }
+
+        @Override
+        public Collection<PosixGroup> getGroupNames() {
+            return names;
+        }
+
+        @Override
+        public Group getGroup(String groupID) throws GroupNotFoundException {
+            return getGroup(groupID, true);
+        }
+
+        @Override
+        public Group getGroup(String groupName, boolean doPermissionCheck) throws GroupNotFoundException {
+            permissionCheck = doPermissionCheck;
+            Group group = groups.get(groupName);
+            if (group == null) {
+                throw new GroupNotFoundException("not found: " + groupName);
+            }
+            return group;
+        }
+
+        @Override
+        public Group addGroup(Group group)
+                throws GroupAlreadyExistsException, TransientException, AccessControlException,
+                UserNotFoundException, GroupNotFoundException {
+            added.add(group);
+            Group result = addResult != null ? addResult : group;
+            groups.put(group.getID().getName(), result);
+            return result;
+        }
+
+        @Override
+        public void deleteGroup(String groupID) throws GroupNotFoundException {
+            if (groups.remove(groupID) == null) {
+                throw new GroupNotFoundException(groupID);
+            }
+            deleted.add(groupID);
+        }
+
+        @Override
+        public Group modifyGroup(Group group) throws GroupNotFoundException {
+            if (!groups.containsKey(group.getID().getName())) {
+                throw new GroupNotFoundException(group.getID().getName());
+            }
+            modified.add(group);
+            Group result = modifyResult != null ? modifyResult : group;
+            groups.put(group.getID().getName(), result);
+            return result;
+        }
+
+        @Override
+        public Collection<Group> getGroups(Role role, String groupID) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public SortedSet<String> getMemberEmailsForGroup(String groupName) {
+            throw new UnsupportedOperationException();
         }
     }
 }

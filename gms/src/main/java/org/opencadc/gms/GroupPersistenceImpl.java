@@ -316,11 +316,18 @@ public class GroupPersistenceImpl extends LdapGroupPersistence
                     {
                         String[] values = property.split("\\s+");
                         log.debug("auth user and group: " + Arrays.asList(values));
+                        if (values.length > 2)
+                        {
+                            throw new RuntimeException("CONFIG ERROR: " + prefix
+                                + " must be \"<user>\" or \"<user> <groupURI>\", found "
+                                + values.length + " tokens");
+                        }
 
                         authUserAndGroup.authUser = new HttpPrincipal(values[0]);
                         if (values.length == 2)
                         {
-                            try                            {
+                            try
+                            {
                                 authUserAndGroup.authGroup = new Group(new GroupURI(values[1]));
                             } catch (URISyntaxException e) {
                                 throw new RuntimeException(e);

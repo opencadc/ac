@@ -84,6 +84,7 @@ import ca.nrc.cadc.reg.client.LocalAuthority;
 import ca.nrc.cadc.util.Log4jInit;
 import ca.nrc.cadc.util.PropertiesReader;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.security.AccessControlException;
 import java.security.PrivilegedActionException;
 import java.security.PrivilegedExceptionAction;
@@ -331,6 +332,41 @@ public class GroupPersistenceImplTest {
         assertNotNull(auth);
         assertEquals("OVERLAP-SUB-", auth.prefix);
         assertEquals(new HttpPrincipal("other-user"), auth.authUser);
+    }
+
+    @Test
+    public void testEmptyGroupName() {
+        GroupPersistenceImpl impl = new GroupPersistenceImpl();
+        try {
+            impl.getAuthUserAndGroup("");
+            fail("empty group name should throw exception");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("group name"));
+        }
+    }
+
+    @Test
+    public void testInvalidAuthGroupURI() {
+        GroupPersistenceImpl impl = new GroupPersistenceImpl();
+        try {
+            impl.getAuthUserAndGroup("BAD_GROUP_URI-1");
+            fail("invalid auth group URI should throw exception");
+        } catch (RuntimeException expected) {
+            assertTrue("cause: " + expected,
+                expected.getCause() instanceof URISyntaxException);
+        }
+    }
+
+    @Test
+    public void testExtraAuthGroupTokenFails() {
+        GroupPersistenceImpl impl = new GroupPersistenceImpl();
+        try {
+            impl.getAuthUserAndGroup("EXTRA_TOKEN-1");
+            fail("extra config token should throw exception");
+        } catch (RuntimeException expected) {
+            assertTrue(expected.getMessage(), expected.getMessage().contains("EXTRA_TOKEN-"));
+            assertTrue(expected.getMessage(), expected.getMessage().contains("3 tokens"));
+        }
     }
 
     @Test

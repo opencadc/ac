@@ -67,7 +67,7 @@ public class ServiceAvailability implements AvailabilityPlugin {
         try {
             LdapConfig ldapConfig = LdapConfig.getLdapConfig();
             if (ldapConfig.getSystemState().equals(SystemState.OFFLINE)) {
-                note = "service of offline";
+                note = "service is offline";
                 return new Availability(false, note);
             }
 

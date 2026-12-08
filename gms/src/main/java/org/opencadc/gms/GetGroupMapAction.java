@@ -97,9 +97,14 @@ public class GetGroupMapAction extends RestAction {
         return null;
     }
 
+    // package access so unit tests can supply group names without LDAP
+    GroupPersistenceImpl createGroupPersistence() {
+        return new GroupPersistenceImpl();
+    }
+
     @Override
     public void doAction() throws Exception {
-        GroupPersistenceImpl groupPersistence = new GroupPersistenceImpl();
+        GroupPersistenceImpl groupPersistence = createGroupPersistence();
         GroupsConfig gmsConfig = new GroupsConfig();
         URI gmsResourceID = gmsConfig.getResourceID();
         
@@ -126,8 +131,12 @@ public class GetGroupMapAction extends RestAction {
         if (gidParams != null && !gidParams.isEmpty()) {
             gidNameSubset = new ArrayList<>();
             for (String s : gidParams) {
-                Integer gid = Integer.valueOf(s);
-                gidNameSubset.add(gid);
+                try {
+                    gidNameSubset.add(Integer.valueOf(s));
+                } catch (NumberFormatException ex) {
+                    // RestAction maps IllegalArgumentException to 400; NumberFormatException would be a 500
+                    throw new IllegalArgumentException("invalid gid: " + s, ex);
+                }
             }
         }
 

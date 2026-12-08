@@ -130,13 +130,14 @@ public class CreateAction extends AbstractAction {
         if (ss.length > 1) {
             throw new IllegalArgumentException("invalid group name (/ not permitted): " + name);
         }
+        // Parse and reject a member the service cannot identify before the group is saved.
+        List<String> addedMembers = getStrings(group);
         Group returnGroup = groupPersistence.addGroup(group);
         syncOutput.setHeader("Content-Type", "application/xml");
         syncOutput.setCode(200);
         GroupWriter groupWriter = new GroupWriter();
         groupWriter.write(returnGroup, syncOutput.getOutputStream());
 
-        List<String> addedMembers = getStrings(group);
         log.debug("Created " + getLogGroupInfo(group.getID().getName(), null, addedMembers));
     }
 
