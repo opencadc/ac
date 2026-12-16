@@ -46,7 +46,7 @@ post:
         create and return a posix user entry for the specified user; the value is
         a string representation of the identity and details depend on the identity
         type(s) in use
-      required: false
+      required: true
       schema:
         type: string
         example: "https://idp.example.net/ 2273b75c-33fd-4606-8119-37ed4909ba36"
