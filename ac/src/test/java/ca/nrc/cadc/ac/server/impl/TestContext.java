@@ -85,7 +85,8 @@ import javax.naming.NamingException;
  */
 public class TestContext implements Context
 {
-    Map<String,Object> map = new HashMap<String,Object>(1);
+    // shared: each new InitialContext() gets a new TestContext
+    private static final Map<String,Object> map = new HashMap<String,Object>(1);
 
     @Override
     public Object lookup(String name) throws NamingException

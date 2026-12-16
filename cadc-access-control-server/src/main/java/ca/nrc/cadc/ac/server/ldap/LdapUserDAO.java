@@ -978,6 +978,22 @@ public class LdapUserDAO extends LdapDAO {
     }
 
     /**
+     * Check that the users and user requests trees exist. When the system is online,
+     * also check that the users tree is readable through the read-write pool.
+     *
+     * @throws IllegalStateException If a tree does not exist or is not readable.
+     * @throws TransientException    If an temporary, unexpected problem occurred.
+     */
+    public void checkAvailability() throws TransientException {
+        LDAPConnection readOnlyConn = getReadOnlyConnection();
+        checkEntryExists(readOnlyConn, config.getUsersDN());
+        checkEntryExists(readOnlyConn, config.getUserRequestsDN());
+        if (LdapConfig.SystemState.ONLINE.equals(config.getSystemState())) {
+            checkEntryExists(getReadWriteConnection(), config.getUsersDN());
+        }
+    }
+
+    /**
      * Get all users from the active tree.
      *
      * @return A Collection of User's.

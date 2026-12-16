@@ -112,6 +112,8 @@ public class AddUserRequestIntTest
         Log4jInit.setLevel("ca.nrc.cadc.ac", Level.INFO);
         Log4jInit.setLevel("ca.nrc.cadc.reg", Level.INFO);
 
+        UsersInit.init();
+
         URI umsServiceURI = new URI(ConfigUsers.AC_SERVICE_ID);
         RegistryClient regClient = new RegistryClient();
         userRequestServiceURL = regClient

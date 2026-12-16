@@ -103,7 +103,8 @@ public class UserPersistenceImpl extends LdapUserPersistence
         throws AccessControlException
     {
         Subject callerSubject = AuthenticationUtil.getCurrentSubject();
-        if (callerSubject == null)
+        // anonymous web requests run with an empty subject
+        if (callerSubject == null || callerSubject.getPrincipals().isEmpty())
         {
             throw new AccessControlException("Caller not authenticated.");
         }

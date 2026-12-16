@@ -121,6 +121,18 @@ public class LdapUserDAOTest extends AbstractLdapDAOTest {
     }
 
     @Test
+    public void testCheckAvailability() throws Exception {
+        LdapUserDAO userDAO = getUserDAO();
+        userDAO.checkAvailability();
+        try {
+            userDAO.checkEntryExists(userDAO.getReadOnlyConnection(), "ou=no-such-tree," + config.getUsersDN());
+            fail("missing entry should throw IllegalStateException");
+        } catch (IllegalStateException expected) {
+            log.debug("caught expected: " + expected);
+        }
+    }
+
+    @Test
     public void testAddIllegalUsername() throws Exception {
         // add user using HttpPrincipal
         final String username = "$" + createUsername();
