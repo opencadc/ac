@@ -25,10 +25,6 @@ war {
 }
 
 dependencies {
-    implementation 'javax.servlet:javax.servlet-api:[3.1.0,)'
-    implementation 'org.jdom:jdom2:[2.0,)'
-    implementation 'org.json:json:20250517'
-
     implementation 'org.opencadc:cadc-registry:[1.7,)'
     implementation 'org.opencadc:cadc-util:[1.9.11,)'
     implementation 'org.opencadc:cadc-rest:[1.3.10,)'
