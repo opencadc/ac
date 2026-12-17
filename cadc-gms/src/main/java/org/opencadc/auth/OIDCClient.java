@@ -77,6 +77,8 @@ import java.net.URI;
 import java.net.URL;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 
@@ -90,6 +92,9 @@ import org.json.JSONObject;
  */
 class OIDCClient {
     private static final String USERINFO_ENDPOINT_KEY = "userinfo_endpoint";
+    static final String TOKEN_ENDPOINT_KEY = "token_endpoint";
+    static final String TOKEN_ENDPOINT_AUTH_METHODS_KEY = "token_endpoint_auth_methods_supported";
+    static final String CLIENT_SECRET_POST = "client_secret_post";
     private static final String ISSUER_LOOKUP_KEY = Standards.SECURITY_METHOD_OPENID.toASCIIString();
     private static final String CACHE_DIRECTORY_NAME = "cadc-gms-1.0";
 
@@ -152,6 +157,39 @@ class OIDCClient {
         } catch (IOException ioException) {
             throw new IllegalStateException(ioException.getMessage(), ioException);
         }
+    }
+
+    /**
+     * Pull the Token Endpoint URL from the Well Known JSON document.
+     *
+     * @return URL of the Token Endpoint. Never null.
+     * @throws UnsupportedOperationException if {@code client_secret_post} is not advertised for the token endpoint
+     */
+    URL getTokenEndpoint() {
+        try {
+            final JSONObject jsonObject = getWellKnownJSON();
+            assertClientSecretPostSupported(jsonObject);
+            final String tokenEndpointString = jsonObject.getString(OIDCClient.TOKEN_ENDPOINT_KEY);
+            return new URL(tokenEndpointString);
+        } catch (MalformedURLException malformedURLException) {
+            throw new RuntimeException("BUG: failed to create valid oidc token url", malformedURLException);
+        } catch (IOException ioException) {
+            throw new IllegalStateException(ioException.getMessage(), ioException);
+        }
+    }
+
+    static void assertClientSecretPostSupported(JSONObject wellKnown) {
+        if (!wellKnown.has(OIDCClient.TOKEN_ENDPOINT_AUTH_METHODS_KEY)) {
+            return;
+        }
+        final JSONArray methods = wellKnown.getJSONArray(OIDCClient.TOKEN_ENDPOINT_AUTH_METHODS_KEY);
+        for (int i = 0; i < methods.length(); i++) {
+            if (OIDCClient.CLIENT_SECRET_POST.equals(methods.getString(i))) {
+                return;
+            }
+        }
+        throw new UnsupportedOperationException(
+                "token endpoint auth method " + OIDCClient.CLIENT_SECRET_POST + " is not supported by issuer");
     }
 
     static Path getBaseCacheDirectory() {

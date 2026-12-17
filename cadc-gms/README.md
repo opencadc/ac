@@ -28,3 +28,31 @@ ivo://ivoa.net/std/GMS#search-1.0 = {my GSM service}
 
 then the StandardIdentityManager will ensure that valid access tokens are tagged so they will
 be used in calls to that GMS service.
+
+## OAuth2 client credentials
+
+`org.opencadc.auth.ClientCredentialsClient` represents a **registered OAuth2/OIDC client**
+(`client_id` and `client_secret`) that obtains access tokens from a configured issuer using the
+client credentials grant. It is separate from the package-private `OIDCClient`, which only
+loads issuer discovery metadata for inbound token validation (`StandardIdentityManager`).
+
+Construction (audience and target API domains are fixed for the lifetime of the client):
+
+```java
+ClientCredentialsClient client = new ClientCredentialsClient(
+        clientId,
+        clientSecret,
+        URI.create("https://issuer.example/"),
+        "https://api.example/resource",   // audience sent to the token endpoint
+        List.of("api.example"));          // domains for ca.nrc.cadc.auth.AuthorizationToken
+
+AuthorizationToken token = client.getToken();
+```
+
+The client discovers `token_endpoint` via `/.well-known/openid-configuration` (disk-cached
+metadata through `OIDCClient` / `OIDCDiscovery`), POSTs `grant_type=client_credentials` with
+`client_secret_post`, and caches the access token **in memory** until `expires_in` minus a
+60-second skew. Call `invalidateToken()` after a downstream `401` before retrying once.
+
+Attach the token to a `Subject` or set the HTTP `Authorization` header using
+`token.getType()` and `token.getCredentials()` as elsewhere in OpenCADC.
