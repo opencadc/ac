@@ -101,7 +101,7 @@ import static org.junit.Assert.assertEquals;
  * one of the above users.
  *
  * Local/dev deployments: the users and groups in int-test-users.ldif are added to LDAP when
- * -Dorg.opencadc.gms.ldapURL is set (see UsersInit).
+ * -DldapURL is set (see UsersInit). The login password in that file must match ~/.netrc.
  *
  * @author andamian
  */

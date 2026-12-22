@@ -8,9 +8,10 @@ At this point, the integration tests can only be executed by CADC staff. Require
 Test users (local/dev deployments): the users in src/intTest/resources/int-test-users.ldif (their
 distinguishedName must match the subjects of the certificates above) are added to the ac LDAP if missing
 when the LDAP URL is provided, e.g.:
-    gradle intTest -Dca.nrc.cadc.ac.integration.ldapURL=ldap://localhost:3389
-Optional: -Dca.nrc.cadc.ac.integration.ldapBindDN (default: cn=Directory Manager) and
--Dca.nrc.cadc.ac.integration.ldapBindPassword (default: cadc-ldap-dev Directory Manager password).
+    gradle intTest -DldapURL=ldap://localhost:3389
+Optional: -DldapBindDN (default: cn=Directory Manager) and
+-DldapBindPassword (default: cadc-ldap-dev Directory Manager password).
+The gms integration tests use the same property names.
 In that case the login tests use the user in the ldif file that has a userPassword; otherwise they use
 the ~/.netrc entry for the ac host (below) and are skipped when there is none.
 putUserRequest, putUserRequestAlreadyExists and putUser (User*IntTest) only run in that case so that they

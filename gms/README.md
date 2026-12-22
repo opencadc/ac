@@ -110,6 +110,14 @@ gradle clean test
 gradle clean intTest
 ```
 
+Against a local LDAP, also pass the LDAP URL so the test users and groups are created if missing:
+
+```
+gradle intTest -DldapURL=ldap://localhost:3389
+```
+
+`src/intTest/docker-compose.yml` and `src/intTest/k3d.yaml` are starting points for a local stack. They require a `conf` directory with subdirectories for `ac`, `gms`, `reg`, and `haproxy`. See `src/intTest/README.md`.
+
 For local testing against a running instance:
 ```
 ~/bin/int-test-localhost.sh

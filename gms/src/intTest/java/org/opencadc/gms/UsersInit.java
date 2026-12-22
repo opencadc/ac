@@ -72,6 +72,8 @@ import com.unboundid.ldap.sdk.Entry;
 import com.unboundid.ldap.sdk.LDAPConnection;
 import com.unboundid.ldap.sdk.LDAPException;
 import com.unboundid.ldap.sdk.LDAPURL;
+import com.unboundid.ldap.sdk.Modification;
+import com.unboundid.ldap.sdk.ModificationType;
 import com.unboundid.ldap.sdk.RDN;
 import com.unboundid.ldif.LDIFException;
 import com.unboundid.ldif.LDIFReader;
@@ -87,25 +89,28 @@ import org.apache.log4j.Logger;
 
 /**
  * Initializes the ac/gms backend LDAP with the users and groups in int-test-users.ldif (entries
- * that already exist are left untouched). The entries are written to LDAP directly because the
+ * that already exist are left untouched, except that a userPassword in the LDIF is written so
+ * login tests have a known password). The entries are written to LDAP directly because the
  * ac REST API cannot create users with both a username and an X509 identity.
  *
  * Only enabled when the LDAP URL system property is set, e.g.
  * <pre>
- *   gradle intTest -Dorg.opencadc.gms.ldapURL=ldap://localhost:3389
+ *   gradle intTest -DldapURL=ldap://localhost:3389
  * </pre>
- * Optional: org.opencadc.gms.ldapBindDN (default: cn=Directory Manager) and
- * org.opencadc.gms.ldapBindPassword (default: the cadc-ldap-dev image password).
+ * Optional: ldapBindDN (default: cn=Directory Manager) and
+ * ldapBindPassword (default: the cadc-ldap-dev image password).
+ * The same property names are used by the ac integration tests.
  */
 public final class UsersInit {
     private static final Logger log = Logger.getLogger(UsersInit.class);
 
     public static final String LDIF_FILE = "int-test-users.ldif";
 
-    private static final String PROP_PREFIX = UsersInit.class.getPackage().getName();
-    public static final String LDAP_URL_PROP = PROP_PREFIX + ".ldapURL";
-    public static final String LDAP_BIND_DN_PROP = PROP_PREFIX + ".ldapBindDN";
-    public static final String LDAP_BIND_PASSWORD_PROP = PROP_PREFIX + ".ldapBindPassword";
+    public static final String LDAP_URL_PROP = "ldapURL";
+    public static final String LDAP_BIND_DN_PROP = "ldapBindDN";
+    public static final String LDAP_BIND_PASSWORD_PROP = "ldapBindPassword";
+
+    private static final String LDAP_PASSWORD_ATTR = "userPassword";
 
     // ac tree in cadc-ldap-dev (ac-ldap-config.properties)
     public static final String BASE_DN = "ou=ds,dc=canfar,dc=net";
@@ -125,8 +130,8 @@ public final class UsersInit {
     }
 
     /**
-     * Add the entries in LDIF_FILE that do not exist yet. Runs at most once per JVM and is a no-op
-     * when not enabled.
+     * Add the entries in LDIF_FILE that do not exist yet, and reset userPassword when the LDIF
+     * provides one. Runs at most once per JVM and is a no-op when not enabled.
      *
      * @return DNs of the entries added (empty if they all existed already or not enabled)
      */
@@ -147,6 +152,11 @@ public final class UsersInit {
                     conn.add(entry);
                     ret.add(entry.getDN());
                     log.info("added test entry: " + entry.getDN());
+                } else if (entry.hasAttribute(LDAP_PASSWORD_ATTR)) {
+                    // keep the password known to the tests
+                    conn.modify(entry.getDN(), new Modification(ModificationType.REPLACE, LDAP_PASSWORD_ATTR,
+                        entry.getAttributeValue(LDAP_PASSWORD_ATTR)));
+                    log.info("test user exists, password reset: " + entry.getDN());
                 } else {
                     log.debug("test entry exists: " + entry.getDN());
                 }
