@@ -68,6 +68,7 @@
 package ca.nrc.cadc.ac.server.ldap;
 
 import ca.nrc.cadc.ac.Group;
+import ca.nrc.cadc.ac.GroupAlreadyExistsException;
 import ca.nrc.cadc.ac.GroupNotFoundException;
 import ca.nrc.cadc.ac.GroupProperty;
 import ca.nrc.cadc.ac.PersonalDetails;
@@ -80,6 +81,7 @@ import ca.nrc.cadc.reg.client.LocalAuthority;
 import ca.nrc.cadc.util.Log4jInit;
 import ca.nrc.cadc.util.PropertiesReader;
 import java.net.URI;
+import java.security.PrivilegedActionException;
 import java.security.PrivilegedExceptionAction;
 import java.util.Collection;
 import java.util.UUID;
@@ -251,6 +253,50 @@ public class LdapGroupDAOTest extends AbstractLdapDAOTest {
             // clean up, delete the userRequest
             getUserDAO().deleteUserRequest(newUser.getHttpPrincipal());
         }
+    }
+
+    @Test
+    public void testCheckAvailability() throws Exception {
+        LdapGroupDAO groupDAO = getGroupDAO();
+        groupDAO.checkAvailability();
+        try {
+            groupDAO.checkEntryExists(groupDAO.getReadOnlyConnection(), "ou=no-such-tree," + config.getGroupsDN());
+            fail("missing entry should throw IllegalStateException");
+        } catch (IllegalStateException expected) {
+            log.debug("caught expected: " + expected);
+        }
+    }
+
+    @Test
+    public void testRecreateDeletedGroup() throws Exception {
+        final Group group = new Group(new GroupURI("ivo://example.net/gms?" + getGroupID()));
+        setField(group, cadcDaoTest1_AugmentedUser, "owner");
+        Subject.doAs(cadcDaoTest1_Subject, (PrivilegedExceptionAction<Object>) () -> {
+            getGroupDAO().addGroup(group);
+            getGroupDAO().deleteGroup(group.getID().getName());
+            return null;
+        });
+
+        // the name of a deleted group stays allocated to its owner
+        final Group other = new Group(group.getID());
+        setField(other, cadcDaoTest2_AugmentedUser, "owner");
+        try {
+            Subject.doAs(cadcDaoTest2_Subject, (PrivilegedExceptionAction<Object>) () -> getGroupDAO().addGroup(other));
+            fail("another owner should not re-create a deleted group");
+        } catch (PrivilegedActionException e) {
+            Assert.assertTrue("unexpected: " + e.getException(), e.getException() instanceof GroupAlreadyExistsException);
+        }
+
+        final Group again = new Group(group.getID());
+        setField(again, cadcDaoTest1_AugmentedUser, "owner");
+        Group actual = Subject.doAs(cadcDaoTest1_Subject, (PrivilegedExceptionAction<Group>) () -> {
+            getGroupDAO().addGroup(again);
+            Group g = getGroupDAO().getGroup(group.getID().getName(), true);
+            getGroupDAO().deleteGroup(group.getID().getName());
+            return g;
+        });
+        assertEquals(group.getID(), actual.getID());
+        assertEquals(cadcDaoTest1_AugmentedUser.getHttpPrincipal(), actual.getOwner().getHttpPrincipal());
     }
 
     @Test

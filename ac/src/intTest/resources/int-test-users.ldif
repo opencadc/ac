@@ -1,0 +1,73 @@
+# ac int test users: distinguishedName must match the subjects of the certs in
+# $A/test-certificates (ac-group-owner.pem, ac-group-member.pem, ac-registered-user.pem).
+# ac-anon-user.pem must NOT have an account. Entries with a userPassword provide the login test user.
+
+dn: uid=1000001,ou=Users,ou=ds,dc=canfar,dc=net
+objectClass: top
+objectClass: inetOrgPerson
+objectClass: inetUser
+objectClass: cadcaccount
+objectClass: posixaccount
+uid: 1000001
+uidNumber: 1000001
+gidNumber: 1000001
+cn: cadcauthtest1
+givenName: CADC
+sn: AuthTest1
+email: cadcauthtest1@example.com
+homeDirectory: /home/1000001
+loginShell: /bin/nologin
+distinguishedName: cn=cadcauthtest1_24c,ou=cadc,o=hia,c=ca
+
+dn: uid=1000002,ou=Users,ou=ds,dc=canfar,dc=net
+objectClass: top
+objectClass: inetOrgPerson
+objectClass: inetUser
+objectClass: cadcaccount
+objectClass: posixaccount
+uid: 1000002
+uidNumber: 1000002
+gidNumber: 1000002
+cn: cadcauthtest2
+givenName: CADC
+sn: AuthTest2
+email: cadcauthtest2@example.com
+homeDirectory: /home/1000002
+loginShell: /bin/nologin
+distinguishedName: cn=cadcauthtest2_ff0,ou=cadc,o=hia,c=ca
+
+dn: uid=1000003,ou=Users,ou=ds,dc=canfar,dc=net
+objectClass: top
+objectClass: inetOrgPerson
+objectClass: inetUser
+objectClass: cadcaccount
+objectClass: posixaccount
+uid: 1000003
+uidNumber: 1000003
+gidNumber: 1000003
+cn: cadcregtest1
+givenName: CADC
+sn: RegTest1
+email: cadcregtest1@example.com
+homeDirectory: /home/1000003
+loginShell: /bin/nologin
+distinguishedName: cn=cadcregtest1_b5d,ou=cadc,o=hia,c=ca
+userPassword: cadcregtest1-local-pw
+
+# posixGroupOwner in ac web.xml: owner of the groups created with user requests
+dn: uid=1000004,ou=Users,ou=ds,dc=canfar,dc=net
+objectClass: top
+objectClass: inetOrgPerson
+objectClass: inetUser
+objectClass: cadcaccount
+objectClass: posixaccount
+uid: 1000004
+uidNumber: 1000004
+gidNumber: 1000004
+cn: cadcops
+givenName: CADC
+sn: Ops
+email: cadcops@example.com
+homeDirectory: /home/1000004
+loginShell: /bin/nologin
+distinguishedName: cn=cadcops_376,ou=cadc,o=hia,c=ca

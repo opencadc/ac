@@ -1,0 +1,58 @@
+# canfar.net
+dn: dc=canfar,dc=net
+objectClass: top
+objectClass: domain
+
+# ds, canfar.net
+dn: ou=ds,dc=canfar,dc=net
+objectClass: top
+objectClass: organizationalUnit
+ou: ds
+
+# Users, ds, canfar.net
+dn: ou=Users,ou=ds,dc=canfar,dc=net
+objectClass: top
+objectClass: organizationalUnit
+ou: Users
+aci: (targetattr = "*")(version 3.0; acl "Allow webproxy full access to attrib
+ utes of existing users"; allow (add,write,read,search,compare,delete) userdn=
+ "ldap:///uid=webproxy,ou=SpecialUsers,dc=canfar,dc=net";)
+
+# UserRequests, ds, canfar.net
+dn: ou=UserRequests,ou=ds,dc=canfar,dc=net
+objectClass: top
+objectClass: organizationalUnit
+ou: UserRequests
+aci: (targetattr = "*")(version 3.0; acl "Add new user requests"; allow (add,s
+ earch,read) userdn="ldap:///uid=webproxy,ou=SpecialUsers,dc=canfar,dc=net";)
+
+# Groups, ds, canfar.net
+dn: ou=Groups,ou=ds,dc=canfar,dc=net
+objectClass: top
+objectClass: organizationalUnit
+ou: Groups
+aci: (targetattr = "*")(version 3.0; acl "Allow webproxy full access"; allow(a
+ dd,read,write,search,compare,delete) userdn="ldap:///uid=webproxy,ou=SpecialU
+ sers,dc=canfar,dc=net";)
+
+# AdminGroups, ds, canfar.net
+dn: ou=AdminGroups,ou=ds,dc=canfar,dc=net
+objectClass: top
+objectClass: organizationalUnit
+ou: AdminGroups
+aci: (targetattr = "*")(version 3.0; acl "Allow webproxy full access"; allow(a
+ dd,read,write,search,compare,delete) userdn="ldap:///uid=webproxy,ou=SpecialU
+ sers,dc=canfar,dc=net";)
+
+# SpecialUsers, canfar.net
+dn: ou=SpecialUsers,dc=canfar,dc=net
+objectClass: top
+objectClass: organizationalUnit
+ou: SpecialUsers
+
+# webproxy, SpecialUsers, canfar.net
+# password is set by cadc-ldap-dev-start from DS_PROXY_PASSWORD
+dn: uid=webproxy,ou=SpecialUsers,dc=canfar,dc=net
+objectClass: top
+objectClass: account
+uid: webproxy
