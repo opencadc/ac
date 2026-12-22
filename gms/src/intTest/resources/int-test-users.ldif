@@ -1,6 +1,7 @@
 # gms int test users and groups: distinguishedName must match the subjects of the certs in
 # $A/test-certificates (ac-group-owner.pem, ac-group-member.pem, ac-registered-user.pem).
-# ac-anon-user.pem must NOT have an account.
+# ac-anon-user.pem must NOT have an account. Entries with a userPassword provide the login
+# user for VosiCapabilitiesTest.testTokenAuth; the password must match ~/.netrc.
 
 dn: uid=1000001,ou=Users,ou=ds,dc=canfar,dc=net
 objectClass: top
@@ -52,6 +53,7 @@ email: cadcregtest1@example.com
 homeDirectory: /home/1000003
 loginShell: /bin/nologin
 distinguishedName: cn=cadcregtest1_b5d,ou=cadc,o=hia,c=ca
+userPassword: cadcregtest1-local-pw
 
 # owner of the personal groups (posixGroupOwner in ac web.xml)
 dn: uid=1000004,ou=Users,ou=ds,dc=canfar,dc=net

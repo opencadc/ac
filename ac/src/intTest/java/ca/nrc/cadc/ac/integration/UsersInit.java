@@ -96,10 +96,11 @@ import org.apache.log4j.Logger;
  *
  * Only enabled when the LDAP URL system property is set, e.g.
  * <pre>
- *   gradle intTest -Dca.nrc.cadc.ac.integration.ldapURL=ldap://localhost:3389
+ *   gradle intTest -DldapURL=ldap://localhost:3389
  * </pre>
- * Optional: ca.nrc.cadc.ac.integration.ldapBindDN (default: cn=Directory Manager) and
- * ca.nrc.cadc.ac.integration.ldapBindPassword (default: the cadc-ldap-dev image password).
+ * Optional: ldapBindDN (default: cn=Directory Manager) and
+ * ldapBindPassword (default: the cadc-ldap-dev image password).
+ * The same property names are used by the gms integration tests.
  *
  * @author adriand
  */
@@ -108,10 +109,9 @@ public final class UsersInit {
 
     public static final String LDIF_FILE = "int-test-users.ldif";
 
-    private static final String PROP_PREFIX = UsersInit.class.getPackage().getName();
-    public static final String LDAP_URL_PROP = PROP_PREFIX + ".ldapURL";
-    public static final String LDAP_BIND_DN_PROP = PROP_PREFIX + ".ldapBindDN";
-    public static final String LDAP_BIND_PASSWORD_PROP = PROP_PREFIX + ".ldapBindPassword";
+    public static final String LDAP_URL_PROP = "ldapURL";
+    public static final String LDAP_BIND_DN_PROP = "ldapBindDN";
+    public static final String LDAP_BIND_PASSWORD_PROP = "ldapBindPassword";
 
     private static final String LDAP_USERNAME_ATTR = "cn";
     private static final String LDAP_PASSWORD_ATTR = "userPassword";

@@ -75,5 +75,7 @@ public class VosiCapabilitiesTest extends CapabilitiesTest {
 
     public VosiCapabilitiesTest() {
         super(URI.create(ConfigUsers.GMS_SERVICE_ID));
+        // testTokenAuth logs in with ~/.netrc; seed the matching LDAP password first
+        UsersInit.init();
     }
 }

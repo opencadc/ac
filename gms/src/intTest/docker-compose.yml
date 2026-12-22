@@ -1,0 +1,86 @@
+# Local access-control stack. Matches scripts/run-all.
+# Configuration lives in config/ and is mounted at /config.
+
+name: ac
+
+services:
+  cadc-ldap-dev:
+    image: cadc-ldap-dev:latest
+    container_name: cadc-ldap-dev
+    networks:
+      si:
+        ipv4_address: 172.111.111.101
+    ports:
+      - "3389:3389"
+      - "636:636"
+    environment:
+      DS_ENABLE_SSL: "true"
+      # Must match proxyPassword in config/ac and config/gms ac-ldap-config.properties
+      DS_PROXY_PASSWORD: bsj390GnlJ
+    volumes:
+      - cadc-ldap-data:/data
+
+  ac:
+    image: ac:latest
+    container_name: ac
+    user: tomcat:tomcat
+    depends_on:
+      - cadc-ldap-dev
+    networks:
+      - si
+    extra_hosts:
+      - "localhost.cadc.dao.nrc.ca:172.111.111.111"
+    environment:
+      DS_SUFFIX_NAME: dc=canfar,dc=net
+    volumes:
+      - ./config/ac:/config:ro
+
+  reg:
+    image: reg:latest
+    container_name: reg
+    user: tomcat:tomcat
+    networks:
+      - si
+    volumes:
+      - ./config/reg:/config:ro
+
+  gms:
+    image: gms:latest
+    container_name: gms
+    user: tomcat:tomcat
+    depends_on:
+      - cadc-ldap-dev
+    networks:
+      - si
+    extra_hosts:
+      - "localhost.cadc.dao.nrc.ca:172.111.111.111"
+    environment:
+      DS_SUFFIX_NAME: dc=canfar,dc=net
+    volumes:
+      - ./config/gms:/config:ro
+
+  haproxy:
+    image: cadc-haproxy-dev:latest
+    container_name: haproxy
+    hostname: localhost.cadc.dao.nrc.ca
+    depends_on:
+      - ac
+      - reg
+      - gms
+    networks:
+      si:
+        ipv4_address: 172.111.111.111
+    ports:
+      - "443:443"
+    volumes:
+      - ./config/haproxy:/config:ro
+
+networks:
+  # Shared dev network (172.111.0.0/16). Create it once if it is missing:
+  #   docker network create --subnet=172.111.0.0/16 si
+  si:
+    external: true
+    name: si
+
+volumes:
+  cadc-ldap-data:

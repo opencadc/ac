@@ -1,0 +1,283 @@
+# Local access-control stack for the k3d cluster ac-local.
+# Matches docker-compose.yml. Apply with:
+#   kubectl apply -f k3d.yaml
+#
+# Requires the cluster to be created with:
+#   --volume /Users/adriand/Documents/work/github/docker/ac/config:/config@server:0
+# and the local images imported:
+#   ac, gms, reg, cadc-ldap-dev, cadc-haproxy-dev
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cadc-ldap-dev
+spec:
+  type: LoadBalancer
+  selector:
+    app: cadc-ldap-dev
+  ports:
+    - name: ldap
+      port: 3389
+      targetPort: 3389
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cadc-ldap-dev
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cadc-ldap-dev
+  template:
+    metadata:
+      labels:
+        app: cadc-ldap-dev
+    spec:
+      containers:
+        - name: cadc-ldap-dev
+          image: cadc-ldap-dev:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 3389
+          env:
+            - name: DS_ENABLE_SSL
+              value: "true"
+            # Must match proxyPassword in config/ac and config/gms ac-ldap-config.properties
+            - name: DS_PROXY_PASSWORD
+              value: bsj390GnlJ
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            exec:
+              command:
+                - ldapwhoami
+                - -x
+                - -H
+                - ldap://localhost:3389
+                - -D
+                - cn=Directory Manager
+                - -w
+                - pw-dm
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 30
+      volumes:
+        - name: data
+          emptyDir: {}
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: reg
+spec:
+  selector:
+    app: reg
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reg
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: reg
+  template:
+    metadata:
+      labels:
+        app: reg
+    spec:
+      containers:
+        - name: reg
+          image: reg:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+      volumes:
+        - name: config
+          hostPath:
+            path: /config/reg
+            type: Directory
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ac
+spec:
+  selector:
+    app: ac
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ac
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ac
+  template:
+    metadata:
+      labels:
+        app: ac
+    spec:
+      hostAliases:
+        - ip: "10.43.111.111"
+          hostnames:
+            - localhost.cadc.dao.nrc.ca
+      containers:
+        - name: ac
+          image: ac:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+          env:
+            - name: DS_SUFFIX_NAME
+              value: dc=canfar,dc=net
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 30
+      volumes:
+        - name: config
+          hostPath:
+            path: /config/ac
+            type: Directory
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gms
+spec:
+  selector:
+    app: gms
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gms
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gms
+  template:
+    metadata:
+      labels:
+        app: gms
+    spec:
+      hostAliases:
+        - ip: "10.43.111.111"
+          hostnames:
+            - localhost.cadc.dao.nrc.ca
+      containers:
+        - name: gms
+          image: gms:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8080
+          env:
+            - name: DS_SUFFIX_NAME
+              value: dc=canfar,dc=net
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            failureThreshold: 30
+      volumes:
+        - name: config
+          hostPath:
+            path: /config/gms
+            type: Directory
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: haproxy
+spec:
+  type: LoadBalancer
+  clusterIP: 10.43.111.111
+  selector:
+    app: haproxy
+  ports:
+    - name: https
+      port: 443
+      targetPort: 443
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: haproxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: haproxy
+  template:
+    metadata:
+      labels:
+        app: haproxy
+    spec:
+      containers:
+        - name: haproxy
+          image: cadc-haproxy-dev:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 443
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: logs
+              mountPath: /logs
+          readinessProbe:
+            tcpSocket:
+              port: 443
+            initialDelaySeconds: 3
+            periodSeconds: 5
+      volumes:
+        - name: config
+          hostPath:
+            path: /config/haproxy
+            type: Directory
+        - name: logs
+          emptyDir: {}
